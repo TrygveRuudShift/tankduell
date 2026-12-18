@@ -23,7 +23,7 @@ This folder hosts Ridge Duel on Firebase: the page is served by Firebase Hosting
    firebase deploy
    ```
 
-The game is then at `https://YOUR-PROJECT-ID.web.app`. Opening it makes a new room and puts the room code in the link; sharing that link is the invitation.
+`firebase.json` publishes to the Hosting site named `tankduell`, so the game is then at `https://tankduell.web.app`. Deploy everything, not only Hosting: without the Firestore rules the game cannot save rooms. Opening the page makes a new room and puts the room code in the link; sharing that link is the invitation.
 
 ## After the game changes
 

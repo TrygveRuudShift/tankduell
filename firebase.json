@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "tankduell",
     "public": "firebase/public",
     "ignore": ["**/.*"],
     "headers": [
