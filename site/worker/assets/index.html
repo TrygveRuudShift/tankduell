@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ridge Duel tank game</title>
-<meta name="claude:search" content="Ridge Duel is a two-player online tank artillery game. Two people each take a seat, then take turns setting angle and power to lob shells over hills at each other's tank, with wind, four shell types and destructible terrain. It is a dusk-coloured, cut-paper style take on the classic tanks, tank wars or scorched earth genre, with a practice mode on one device.">
+<meta name="claude:search" content="Ridge Duel is a two-player online tank artillery game. Two people each take a seat, then take turns setting angle and power to lob shells over hills at each other's tank, with wind, destructible terrain, and a shop between rounds where money earned from hits buys new shells, shields and upgrades. It is a dusk-coloured, cut-paper style take on the classic tanks, tank wars or scorched earth genre, with a practice mode on one device.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
 <style>
@@ -54,6 +54,7 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .hpbar{grid-column:1/-1;height:8px;border-radius:2px;background:#0a0f1c;overflow:hidden}
 .hpbar i{display:block;height:100%;width:100%;background:var(--c);transition:width .3s}
 .hpnum{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
+.pmoney{font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;color:var(--amber);text-align:right}
 .mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 6px;min-width:150px;text-align:center}
 .status{font-family:var(--font-display);font-size:19px;letter-spacing:.05em;text-transform:uppercase;text-wrap:balance}
 .status.mine{color:var(--amber)}
@@ -65,7 +66,7 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 <section class="hud" aria-label="Scoreboard">
   <div class="pcard p1" id="card0">
     <span class="pname" id="name0">Player 1</span><span class="pwins" id="wins0">0 wins</span>
-    <div class="hpbar"><i id="hpbar0"></i></div><span class="hpnum" id="hp0">100 HP</span>
+    <div class="hpbar"><i id="hpbar0"></i></div><span class="hpnum" id="hp0">100 HP</span><span class="pmoney" id="money0"></span>
   </div>
   <div class="mid">
     <div class="status" id="status" aria-live="polite">Reaching the table</div>
@@ -77,7 +78,7 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
   </div>
   <div class="pcard p2" id="card1">
     <span class="pname" id="name1">Player 2</span><span class="pwins" id="wins1">0 wins</span>
-    <div class="hpbar"><i id="hpbar1"></i></div><span class="hpnum" id="hp1">100 HP</span>
+    <div class="hpbar"><i id="hpbar1"></i></div><span class="hpnum" id="hp1">100 HP</span><span class="pmoney" id="money1"></span>
   </div>
 </section>
 
@@ -100,7 +101,7 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .toast button{background:var(--bone);color:#111;border:0;border-radius:3px;padding:4px 10px;font-weight:700}
 @media (max-width:620px){.card{padding:12px 14px;gap:8px}.card h2{font-size:19px}.card p{font-size:14px}}
 </style>
-<section class="stage">
+<section class="stage" id="stage">
   <canvas id="cv" aria-label="Battlefield. Two tanks on hilly ground."></canvas>
   <div class="overlay" id="ov">
     <div class="card">
@@ -126,6 +127,51 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 </section>
 
 <style>
+.shop{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--amber);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.shophead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.shophead h2{font-family:var(--font-display);font-weight:400;font-size:26px;letter-spacing:.04em;text-transform:uppercase;margin:0}
+.cash{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;align-items:baseline;gap:10px}
+.cash b{font-family:var(--font-display);font-weight:400;font-size:28px;letter-spacing:.03em;color:var(--amber);font-variant-numeric:tabular-nums}
+.shopcols{display:grid;grid-template-columns:1fr 1fr;gap:14px 22px}
+.shopcol{display:flex;flex-direction:column;gap:5px;min-width:0}
+.shead,.srow{display:grid;grid-template-columns:24px minmax(0,1fr) 58px 34px 44px;gap:8px;align-items:center}
+.shead{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:0 11px}
+.shead span:nth-child(n+3),.srow>span:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.srow{background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:7px 10px;text-align:left}
+.srow:hover:not(:disabled){border-color:var(--amber);background:#2a3558}
+.srow:disabled{opacity:.42}
+.srow svg{color:var(--amber);display:block}
+.sname{display:flex;flex-direction:column;min-width:0}
+.sname b{font-weight:600;font-size:16px}
+.sname small{font-size:12.5px;color:var(--muted);line-height:1.25}
+.sprice{font-weight:600}
+.spack{color:var(--muted)}
+.sown{font-weight:700}
+.shopfoot{display:flex;gap:10px 16px;align-items:flex-end;flex-wrap:wrap}
+.shopfoot .fields{flex:0 1 220px}
+.shopfoot p{margin:0;color:var(--muted);font-size:14px;flex:1 1 200px}
+@media (max-width:760px){.shopcols{grid-template-columns:1fr}}
+</style>
+<section class="shop" id="shop" hidden aria-label="Shop">
+  <div class="shophead"><h2 id="shopTitle">Shop</h2><div class="cash"><span>Your funds</span><b id="shopMoney">$0</b></div></div>
+  <div class="shopcols">
+    <div class="shopcol" id="shopA"><div class="shead"><span></span><span>Shells</span><span>Price</span><span>Pack</span><span>Owned</span></div></div>
+    <div class="shopcol" id="shopB"><div class="shead"><span></span><span>Gear and upgrades</span><span>Price</span><span>Pack</span><span>Owned</span></div></div>
+  </div>
+  <div class="shopfoot">
+    <div class="fields"><label for="shopTheme">Next terrain<select id="shopTheme">
+      <option value="random">Surprise me</option>
+      <option value="meadow">Meadow hills</option>
+      <option value="canyon">Red canyon</option>
+      <option value="peak">Snow peak</option>
+      <option value="steps">Terraces</option>
+    </select></label></div>
+    <p id="shopNote"></p>
+    <div class="btns"><button class="ghost" id="shopUndo">Undo purchases</button><button class="primary" id="shopDone">Ready for next round</button></div>
+  </div>
+</section>
+
+<style>
 .console{display:grid;grid-template-columns:1.2fr 1.2fr 1.5fr auto;gap:12px 22px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px}
 .console.off{opacity:.55}
 .ctl{display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -136,7 +182,7 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .nudge{width:32px;height:32px;flex:none;border-radius:4px;border:1px solid var(--line);background:var(--panel-2);font-weight:700;font-size:17px;line-height:1}
 .nudge:hover:not(:disabled){border-color:var(--amber)}
 .wrow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.wbtn{border:1px solid var(--line);background:var(--panel-2);border-radius:4px;padding:5px 4px;display:flex;flex-direction:column;align-items:center;gap:1px;font-weight:600;font-size:14px;min-width:0}
+.wbtn{border:1px solid var(--line);background:var(--panel-2);border-radius:4px;padding:4px 2px;line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:1px;font-weight:600;font-size:14px;min-width:0}
 .wbtn small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .wbtn[aria-checked=true]{border-color:var(--amber);background:#3a2f14}
 .wbtn:disabled{opacity:.4}
@@ -171,11 +217,15 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
     <span class="lbl" id="wlbl">Shell type</span>
     <div class="wrow" role="radiogroup" aria-labelledby="wlbl">
       <button class="wbtn" role="radio" id="w-shell" data-w="shell" aria-checked="true">Shell<small>no limit</small></button>
-      <button class="wbtn" role="radio" id="w-heavy" data-w="heavy" aria-checked="false">Mortar<small>2 left</small></button>
-      <button class="wbtn" role="radio" id="w-triple" data-w="triple" aria-checked="false">Scatter<small>3 left</small></button>
-      <button class="wbtn" role="radio" id="w-sniper" data-w="sniper" aria-checked="false">Dart<small>2 left</small></button>
+      <button class="wbtn" role="radio" id="w-heavy" data-w="heavy" aria-checked="false">Mortar<small>1 left</small></button>
+      <button class="wbtn" role="radio" id="w-triple" data-w="triple" aria-checked="false">Scatter<small>2 left</small></button>
+      <button class="wbtn" role="radio" id="w-sniper" data-w="sniper" aria-checked="false">Dart<small>1 left</small></button>
+      <button class="wbtn" role="radio" id="w-roller" data-w="roller" aria-checked="false">Roller<small>0 left</small></button>
+      <button class="wbtn" role="radio" id="w-rain" data-w="rain" aria-checked="false">Cluster<small>0 left</small></button>
+      <button class="wbtn" role="radio" id="w-breaker" data-w="breaker" aria-checked="false">Breaker<small>0 left</small></button>
+      <button class="wbtn" role="radio" id="w-repair" data-w="repair" aria-checked="false">Repair<small>0 left</small></button>
     </div>
-    <span class="hint" id="whint">Standard round.</span>
+    <span class="hint" id="whint">Standard round. Never runs out.</span>
   </div>
   <div class="firecol">
     <div class="ctl">
@@ -198,7 +248,7 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .foot .ghost{padding:6px 12px;font-size:14px}
 </style>
 <footer class="foot">
-  <p>Drag on the field to aim, or use <kbd>←</kbd> <kbd>→</kbd> angle, <kbd>↑</kbd> <kbd>↓</kbd> power, <kbd>A</kbd> <kbd>D</kbd> drive, <kbd>1</kbd>–<kbd>4</kbd> shell type, <kbd>Space</kbd> fire.</p>
+  <p>Drag on the field to aim, or use <kbd>←</kbd> <kbd>→</kbd> angle, <kbd>↑</kbd> <kbd>↓</kbd> power, <kbd>A</kbd> <kbd>D</kbd> drive, <kbd>1</kbd>–<kbd>8</kbd> shell type, <kbd>Space</kbd> fire.</p>
   <div class="btns">
     <button class="ghost" id="practiceBtn">Practice on this device</button>
     <button class="ghost" id="resetBtn" hidden>Clear the table</button>
@@ -214,12 +264,29 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 const W = 1000, H = 500, STEP = 4, N = W / STEP + 1;
 const G = 400, VK = 7.4, WINDK = 6, DT = 1 / 120, FUEL = 60, DOC = 'tables/main';
 const WEAPONS = {
-  shell:  { label: 'Shell',   r: 30, dmg: 34, ammo: Infinity, n: 1, spread: 0, wind: 1, hint: 'Standard round.' },
-  heavy:  { label: 'Mortar',  r: 54, dmg: 56, ammo: 2, n: 1, spread: 0, wind: 1, hint: 'Wide blast and a deep crater.' },
-  triple: { label: 'Scatter', r: 22, dmg: 20, ammo: 3, n: 3, spread: 5, wind: 1, hint: 'Three small rounds in a fan.' },
-  sniper: { label: 'Dart',    r: 13, dmg: 48, ammo: 2, n: 1, spread: 0, wind: 0, hint: 'Small and hard-hitting. Ignores wind.' },
+  shell:   { label: 'Shell',   r: 30, dmg: 34, n: 1, spread: 0, wind: 1, hint: 'Standard round. Never runs out.' },
+  heavy:   { label: 'Mortar',  r: 54, dmg: 56, n: 1, spread: 0, wind: 1, hint: 'Wide blast and a deep crater.' },
+  triple:  { label: 'Scatter', r: 22, dmg: 20, n: 3, spread: 5, wind: 1, hint: 'Three small rounds in a fan.' },
+  sniper:  { label: 'Dart',    r: 13, dmg: 48, n: 1, spread: 0, wind: 0, hint: 'Small and hard-hitting. Ignores wind.' },
+  roller:  { label: 'Roller',  r: 34, dmg: 44, n: 1, spread: 0, wind: 1, roll: true, hint: 'Lands, then rolls downhill until it meets a tank or stops.' },
+  rain:    { label: 'Cluster', r: 22, dmg: 14, n: 1, spread: 0, wind: 1, split: 5, hint: 'Splits into five bomblets at the top of its arc.' },
+  breaker: { label: 'Breaker', r: 85, dmg: 80, n: 1, spread: 0, wind: 1, hint: 'Huge blast. Keep your distance.' },
+  repair:  { label: 'Repair',  heal: 35, hint: 'Uses your turn to restore 35 HP.' },
 };
 const WKEYS = Object.keys(WEAPONS);
+const GEAR = {
+  shield:  { label: 'Shield', hint: 'Absorbs the first 40 damage next round. Fits itself.' },
+  chute:   { label: 'Parachutes', hint: 'Each one cancels the damage from one fall.' },
+  engine:  { label: 'Engine upgrade', hint: 'Drive 30 m further every turn.' },
+  armor:   { label: 'Armor upgrade', hint: 'Take 10% less blast damage.' },
+  plating: { label: 'Hull upgrade', hint: 'Start every round with 20 more HP.' },
+};
+/* key, kind (inv = stock you use up, up = permanent upgrade, max 3), price, pack size */
+const SHOP = [['heavy', 'inv', 1500, 2], ['triple', 'inv', 1200, 3], ['sniper', 'inv', 1500, 2], ['roller', 'inv', 2000, 2], ['rain', 'inv', 2500, 1], ['breaker', 'inv', 5000, 1],
+  ['repair', 'inv', 1500, 1], ['shield', 'inv', 2500, 1], ['chute', 'inv', 800, 3], ['engine', 'up', 2000, 1], ['armor', 'up', 3000, 1], ['plating', 'up', 3500, 1]];
+const INV_KEYS = ['heavy', 'triple', 'sniper', 'roller', 'rain', 'breaker', 'repair', 'shield', 'chute'];
+const START_INV = { heavy: 1, triple: 2, sniper: 1, roller: 0, rain: 0, breaker: 0, repair: 0, shield: 0, chute: 0 };
+const PAY = 30, WIN_BONUS = 2000, STIPEND = 1500;   // money per point of damage dealt, for winning, and for finishing a round
 const THEMES = {
   meadow: { shape: 'hills',  sky: ['#182348', '#6a4f86', '#f3a56f'], sun: ['#ffd89a', 770, 150], far: ['#3b3f73', '#2b3360'], ground: ['#4a8a52', '#35693f', '#27503a'], cap: '#b5e07a' },
   canyon: { shape: 'canyon', sky: ['#2a1d47', '#a2506b', '#ffb36b'], sun: ['#ffe2a8', 240, 170], far: ['#6b3a5c', '#532d52'], ground: ['#c46a3c', '#9a4a31', '#73352b'], cap: '#f6c07a' },
@@ -267,71 +334,104 @@ function carve(t, cx, cy, r) {
     else if (y < bot) t[i] = Math.round(Math.min(H - 14, bot));
   }
 }
-/* Fly every round of a shot over the pre-shot ground, then apply blasts in time order. */
+const maxHp = p => 100 + 20 * p.up.plating;
+const fuelOf = p => FUEL + 30 * p.up.engine;
+const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
+function nearTank(tanks, x, y, rad, skip) { for (let j = 0; j < 2; j++) { const q = tanks[j]; if (j !== skip && q.hp > 0 && Math.hypot(x - q.x, y - (q.y - 8)) < rad) return true; } return false; }
+/* One round's flight (then roll, for a Roller) over the pre-shot ground. Times are seconds since the shot. */
+function fly(t, tanks, by, w, wind, px, py, vx, vy, t0, canSplit) {
+  const pts = [px, py]; let end = null;
+  for (let step = 1; step <= 14 / DT; step++) {
+    vx += wind * WINDK * w.wind * DT; vy += G * DT; px += vx * DT; py += vy * DT;
+    const time = t0 + step * DT;
+    if (px < -60 || px > W + 60 || py > H + 40) { end = { t: time, x: px, y: py, hit: 'out' }; break; }
+    if (nearTank(tanks, px, py, 13, step * DT > 0.15 ? -1 : by)) { end = { t: time, x: px, y: py, hit: 'tank' }; break; }
+    if (px >= 0 && px <= W && py >= terrainY(t, px)) { end = { t: time, x: px, y: py, hit: 'ground' }; break; }
+    if (canSplit && vy >= 0 && step * DT > 0.25) { end = { t: time, x: px, y: py, hit: 'split', vx, vy }; break; }
+    if (step % 2 === 0) pts.push(px, py);
+  }
+  if (!end) end = { t: t0 + 14, x: px, y: py, hit: 'out' };
+  if (w.roll && end.hit === 'ground') {
+    let x = end.x, v = clamp(vx * 0.35, -240, 240), time = end.t;
+    for (let rs = 1; rs <= 4 / DT; rs++) {
+      const sl = (terrainY(t, x + 2) - terrainY(t, x - 2)) / 4, c = 1 / Math.sqrt(1 + sl * sl);
+      v += G * 0.9 * sl * c * DT; v *= 1 - 0.5 * DT; x += v * c * DT; time = end.t + rs * DT;
+      const y = terrainY(t, x) - 4;
+      if (x < 4 || x > W - 4 || nearTank(tanks, x, y, 18, rs * DT > 0.3 ? -1 : by) || (rs * DT > 0.5 && Math.abs(v) < 10)) break;
+      if (rs % 2 === 0) pts.push(x, y);
+    }
+    x = clamp(x, 0, W); end = { t: time, x, y: terrainY(t, x), hit: 'ground' };
+  }
+  pts.push(end.x, end.y);
+  return { pts, t0, end };
+}
+/* Fly every round of a shot, then apply blasts in time order. Armor, shields and parachutes are settled here. */
 function simulate(pre, shot) {
   const t = pre.terrain.slice(), w = WEAPONS[shot.weapon];
-  const tanks = pre.players.map((p, i) => ({ x: i === shot.by ? shot.x : p.x, hp: p.hp }));
+  const tanks = pre.players.map((p, i) => ({ x: i === shot.by ? shot.x : p.x, hp: p.hp, sh: p.shield, armor: p.up.armor, chute: p.inv.chute }));
   tanks.forEach(k => { k.y = terrainY(t, k.x); });
-  const y0 = tanks.map(k => k.y), s = tanks[shot.by], projs = [];
+  const y0 = tanks.map(k => k.y), s = tanks[shot.by], projs = [], blasts = [];
+  const out = { projs, blasts, terrain: t, dmg: [0, 0], absorbed: [0, 0], fall: [0, 0], chute: [0, 0], heal: 0, earn: 0, dur: 0.5 };
+  if (w.heal) { out.heal = Math.max(0, Math.min(w.heal, maxHp(pre.players[shot.by]) - s.hp)); return out; }
   for (let k = 0; k < w.n; k++) {
-    const a = (shot.angle + (k - (w.n - 1) / 2) * w.spread) * Math.PI / 180;
-    let px = s.x + Math.cos(a) * 20, py = s.y - 14 - Math.sin(a) * 20;
-    let vx = Math.cos(a) * shot.power * VK, vy = -Math.sin(a) * shot.power * VK;
-    const pts = [px, py]; let end = null;
-    for (let step = 1; step <= 14 / DT; step++) {
-      vx += shot.wind * WINDK * w.wind * DT; vy += G * DT; px += vx * DT; py += vy * DT;
-      const time = step * DT;
-      if (px < -60 || px > W + 60 || py > H + 40) { end = { t: time, x: px, y: py, hit: 'out' }; break; }
-      let hitTank = false;
-      for (let j = 0; j < 2; j++) {
-        const q = tanks[j];
-        if (q.hp > 0 && (j !== shot.by || time > 0.15) && Math.hypot(px - q.x, py - (q.y - 8)) < 13) hitTank = true;
-      }
-      if (hitTank) { end = { t: time, x: px, y: py, hit: 'tank' }; break; }
-      if (px >= 0 && px <= W && py >= terrainY(t, px)) { end = { t: time, x: px, y: py, hit: 'ground' }; break; }
-      if (step % 2 === 0) pts.push(px, py);
-    }
-    if (!end) end = { t: 14, x: px, y: py, hit: 'out' };
-    pts.push(end.x, end.y);
-    projs.push({ pts, end });
+    const a = (shot.angle + (k - (w.n - 1) / 2) * w.spread) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    const p = fly(t, tanks, shot.by, w, shot.wind, s.x + c * 20, s.y - 14 - sn * 20, c * shot.power * VK, -sn * shot.power * VK, 0, !!w.split);
+    projs.push(p);
+    if (p.end.hit === 'split') for (let i = 0; i < w.split; i++) projs.push(fly(t, tanks, -1, w, shot.wind, p.end.x, p.end.y, p.end.vx + (i - (w.split - 1) / 2) * 28, p.end.vy, p.end.t, false));
   }
-  const dmg = [0, 0], blasts = [];
-  projs.filter(p => p.end.hit !== 'out').sort((a, b) => a.end.t - b.end.t).forEach(p => {
+  projs.filter(p => p.end.hit === 'ground' || p.end.hit === 'tank').sort((a, b) => a.end.t - b.end.t).forEach(p => {
     const e = p.end, hits = [], reach = w.r + 12;
     tanks.forEach((q, j) => {
       const d = Math.hypot(e.x - q.x, e.y - (q.y - 8));
-      if (q.hp > 0 && d < reach) { const v = Math.round(w.dmg * clamp(1 - (d - 10) / (reach - 10), 0, 1)); if (v > 0) { dmg[j] += v; hits.push({ j, v }); } }
+      if (q.hp <= 0 || d >= reach) return;
+      const raw = Math.round(w.dmg * clamp(1 - (d - 10) / (reach - 10), 0, 1)); if (raw <= 0) return;
+      let v = Math.max(1, Math.round(raw * (1 - 0.1 * q.armor)));
+      const a = Math.min(q.sh, v); q.sh -= a; v = Math.min(v - a, q.hp); q.hp -= v;
+      out.dmg[j] += v; out.absorbed[j] += a; if (j !== shot.by) out.earn += (v + a) * PAY;
+      hits.push({ j, v, a });
     });
     carve(t, e.x, e.y, w.r);
     tanks.forEach(q => { q.y = terrainY(t, q.x); });
     blasts.push({ t: e.t, x: e.x, y: e.y, r: w.r, hits });
   });
-  const fall = tanks.map((q, j) => { const drop = q.y - y0[j]; return drop > 24 ? Math.round((drop - 24) * 0.35) : 0; });
-  return { projs, blasts, terrain: t, dmg, fall, dur: Math.max(...projs.map(p => p.end.t)) };
+  tanks.forEach((q, j) => {
+    const drop = q.y - y0[j]; let f = drop > 24 ? Math.round((drop - 24) * 0.35) : 0;
+    if (f > 0 && q.hp > 0) { if (q.chute > 0) { out.chute[j] = 1; f = 0; } else f = Math.min(f, q.hp); } else f = 0;
+    out.fall[j] = f;
+  });
+  out.dur = Math.max(0.5, ...projs.map(p => p.end.t));
+  return out;
 }
 /* Only the player who fired builds the next table state. */
 function advance(pre, shot, out) {
   const next = clone(pre);
   next.terrain = out.terrain; next.seq = shot.seq; next.last = shot;
-  next.players.forEach((p, j) => { p.hp = clamp(p.hp - out.dmg[j] - out.fall[j], 0, 100); });
-  const me = next.players[shot.by]; me.x = shot.x;
-  if (shot.weapon !== 'shell') me.ammo[shot.weapon] = Math.max(0, (me.ammo[shot.weapon] | 0) - 1);
+  next.players.forEach((p, j) => { p.hp = Math.max(0, p.hp - out.dmg[j] - out.fall[j]); p.shield = Math.max(0, p.shield - out.absorbed[j]); p.inv.chute = Math.max(0, p.inv.chute - out.chute[j]); });
+  const me = next.players[shot.by]; me.x = shot.x; me.hp = Math.min(maxHp(me), me.hp + out.heal);
+  if (shot.weapon !== 'shell') me.inv[shot.weapon] = Math.max(0, (me.inv[shot.weapon] | 0) - 1);
+  me.money += out.earn; me.earned += out.earn;
   const dead = next.players.map(p => p.hp <= 0);
   if (dead[0] || dead[1]) {
-    next.status = 'over'; next.winner = dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0;
+    next.status = 'over'; next.winner = dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0; next.shop = {};
     if (next.winner >= 0) next.wins[next.winner]++;
+    next.players.forEach((p, j) => { const b = STIPEND + (j === next.winner ? WIN_BONUS : 0); p.money += b; p.earned += b; });
   } else { next.turn = 1 - shot.by; next.wind = Math.round((Math.random() * 2 - 1) * 10); }
   return next;
 }
-const newAmmo = () => ({ heavy: WEAPONS.heavy.ammo, triple: WEAPONS.triple.ammo, sniper: WEAPONS.sniper.ammo });
+/* A player as they start a round: stock and upgrades carry over, a bought shield fits itself. */
+function freshPlayer(p, x) {
+  const inv = Object.assign({}, START_INV, p.inv), up = Object.assign({ engine: 0, armor: 0, plating: 0 }, p.up);
+  let shield = 0; if (inv.shield > 0) { inv.shield--; shield = 40; }
+  return { uid: p.uid, name: p.name, x, hp: 100 + 20 * up.plating, shield, money: p.money | 0, earned: 0, inv, up };
+}
 const newGid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 function pickTheme(v) { return THEMES[v] ? v : Object.keys(THEMES)[Math.floor(Math.random() * 4)]; }
 function newRound(themeChoice, players, wins, round) {
   const gid = newGid(), theme = pickTheme(themeChoice), g = genTerrain(theme, gid);
   return {
     v: 1, gid, theme, terrain: g.terrain, spawn: g.spawn, status: players[0] && players[1] ? 'playing' : 'lobby',
-    players: players.map((p, i) => p ? { uid: p.uid, name: p.name, x: g.spawn[i], hp: 100, ammo: newAmmo() } : null),
-    turn: round % 2, wind: Math.round((Math.random() * 2 - 1) * 8), seq: 0, last: null, winner: null, wins: wins.slice(), round,
+    players: players.map((p, i) => p ? freshPlayer(p, g.spawn[i]) : null),
+    turn: round % 2, wind: Math.round((Math.random() * 2 - 1) * 8), seq: 0, last: null, winner: null, wins: wins.slice(), round, shop: {},
   };
 }
 /* Shared data comes from other people: rebuild it field by field before use. */
@@ -342,13 +442,23 @@ function norm(d) {
     v: 1, gid: String(d.gid || '').slice(0, 40), theme: THEMES[d.theme] ? d.theme : 'meadow',
     terrain: d.terrain.map(v => int(v, 0, H)), spawn: [int(d.spawn && d.spawn[0], 20, W - 20), int(d.spawn && d.spawn[1], 20, W - 20)],
     status: ['lobby', 'playing', 'over'].includes(d.status) ? d.status : 'lobby',
-    players: d.players.map((p, i) => p && typeof p === 'object' ? {
-      uid: String(p.uid || ''), name: String(p.name || 'Player ' + (i + 1)).slice(0, 14), x: clamp(+p.x || 0, 16, W - 16), hp: int(p.hp, 0, 100),
-      ammo: { heavy: int(p.ammo && p.ammo.heavy, 0, 9), triple: int(p.ammo && p.ammo.triple, 0, 9), sniper: int(p.ammo && p.ammo.sniper, 0, 9) },
-    } : null),
+    players: d.players.map((p, i) => {
+      if (!p || typeof p !== 'object') return null;
+      const src = p.inv || p.ammo || {}, up = p.up || {}, inv = {};
+      for (const k of INV_KEYS) inv[k] = int(src[k], 0, 99);
+      return { uid: String(p.uid || ''), name: String(p.name || 'Player ' + (i + 1)).slice(0, 14), x: clamp(+p.x || 0, 16, W - 16), hp: int(p.hp, 0, 160), shield: int(p.shield, 0, 40),
+        money: int(p.money, 0, 1e7), earned: int(p.earned, 0, 1e7), inv, up: { engine: int(up.engine, 0, 3), armor: int(up.armor, 0, 3), plating: int(up.plating, 0, 3) } };
+    }),
     turn: d.turn === 1 ? 1 : 0, wind: int(d.wind, -10, 10), seq: int(d.seq, 0, 1e6), last: null,
     winner: [0, 1, -1].includes(d.winner) ? d.winner : null, wins: [int(d.wins && d.wins[0], 0, 999), int(d.wins && d.wins[1], 0, 999)], round: int(d.round, 0, 1e6),
   };
+  o.shop = {};
+  for (const k of ['s0', 's1']) {
+    const q = d.shop && typeof d.shop === 'object' ? d.shop[k] : null;
+    if (!q || typeof q !== 'object' || !q.ready) continue;
+    const inv = {}, up = q.up || {}; for (const key of INV_KEYS) inv[key] = int(q.inv && q.inv[key], 0, 99);
+    o.shop[k] = { ready: true, money: int(q.money, 0, 1e7), inv, up: { engine: int(up.engine, 0, 3), armor: int(up.armor, 0, 3), plating: int(up.plating, 0, 3) }, theme: THEMES[q.theme] ? q.theme : 'random' };
+  }
   const l = d.last;
   if (l && typeof l === 'object' && WEAPONS[l.weapon]) o.last = { seq: int(l.seq, 0, 1e6), by: l.by === 1 ? 1 : 0, x: clamp(+l.x || 0, 16, W - 16), angle: clamp(+l.angle || 0, 0, 180), power: clamp(+l.power || 0, 5, 100), weapon: l.weapon, wind: int(l.wind, -10, 10) };
   if (!o.players[0] && !o.players[1]) return null;
@@ -362,10 +472,11 @@ let mode = 'online';                       // 'online' | 'local'
 let net = 'connecting';                    // 'connecting' | 'ready' | 'off' | 'lost'
 let slow = false, remoteDoc = null, remoteFresh = false;
 let state = null, anim = null, unsaved = null, busy = false;
+let shopOpen = false, cart = null, localShopper = 0, sentReady = '', startKey = '', fallbackKey = '';
 const aim = [{ angle: 45, power: 60, weapon: 'shell', x: null }, { angle: 135, power: 60, weapon: 'shell', x: null }];
 const shown = [45, 135];
 let aimKey = '';
-const demo = (() => { const g = genTerrain('meadow', 'ridge-duel-demo'); return { theme: 'meadow', gid: 'demo', terrain: g.terrain, players: [{ name: 'Player 1', x: g.spawn[0], hp: 100 }, { name: 'Player 2', x: g.spawn[1], hp: 100 }] }; })();
+const demo = (() => { const g = genTerrain('meadow', 'ridge-duel-demo'); return { theme: 'meadow', gid: 'demo', terrain: g.terrain, players: [freshPlayer({ uid: '', name: 'Player 1' }, g.spawn[0]), freshPlayer({ uid: '', name: 'Player 2' }, g.spawn[1])] }; })();
 
 const seatOf = d => d && myId ? d.players.findIndex(p => p && p.uid === myId) : -1;
 function activeSeat() {
@@ -381,11 +492,11 @@ function onState() {
   if (key !== aimKey) {
     if (!aimKey.startsWith(state.gid + ':')) { aim[0].angle = 45; aim[1].angle = 135; aim[0].power = aim[1].power = 60; aim[0].weapon = aim[1].weapon = 'shell'; shown[0] = 45; shown[1] = 135; }
     aimKey = key;
-    state.players.forEach((p, i) => { if (p) { aim[i].x = p.x; if (aim[i].weapon !== 'shell' && !(p.ammo[aim[i].weapon] > 0)) aim[i].weapon = 'shell'; } });
+    state.players.forEach((p, i) => { if (p) { aim[i].x = p.x; if (aim[i].weapon !== 'shell' && !(p.inv[aim[i].weapon] > 0)) aim[i].weapon = 'shell'; } });
   }
 }
 function startAnim(pre, shot, out, final) {
-  anim = { gid: pre.gid, seq: shot.seq, pre, shot, out, final, start: null, terrain: pre.terrain.slice(), bi: 0, hp: pre.players.map(p => p.hp), floaters: [] };
+  anim = { gid: pre.gid, seq: shot.seq, pre, shot, out, final, start: null, terrain: pre.terrain.slice(), bi: 0, hp: pre.players.map(p => p.hp), sh: pre.players.map(p => p.shield), healed: false, floaters: [] };
   shown[shot.by] = shot.angle;
 }
 function endAnim() { state = anim.final; anim = null; onState(); refresh(); }
@@ -403,7 +514,7 @@ function applyRemote() {
     refresh(); return;
   }
   if (doc && state && doc.gid === state.gid && doc.seq < state.seq) return;   // our own newer shot is still saving
-  state = doc; onState(); refresh();
+  state = doc; onState(); refresh(); maybeStartRound();
 }
 
 /* ---------- saving ---------- */
@@ -450,26 +561,98 @@ async function takeSeat() {
       const free = cur.players.findIndex(p => !p);
       if (free < 0) { toast('Both seats are already taken.'); return; }
       next = clone(cur);
-      next.players[free] = { uid: myId, name: nick('Player ' + (free + 1)), x: cur.spawn[free], hp: 100, ammo: newAmmo() };
+      next.players[free] = freshPlayer({ uid: myId, name: nick('Player ' + (free + 1)) }, cur.spawn[free]);
       if (next.players[0] && next.players[1]) next.status = 'playing';
     }
     await write(next);
   } catch (e) { writeFailed(e, null); }
   finally { busy = false; refresh(); }
 }
-function rematch() {
+/* ---------- shop between rounds ---------- */
+const cartFor = seat => { const p = state.players[seat]; return { seat, money: p.money, inv: Object.assign({}, p.inv), up: Object.assign({}, p.up) }; };
+function openShop() {
   if (!state || state.status !== 'over') return;
-  const next = newRound($('theme').value, state.players, state.wins, state.round + 1);
-  if (mode === 'local') { state = next; onState(); refresh(); return; }
-  if (seatOf(state) < 0) return;
-  write(next).catch(e => writeFailed(e, next));
+  const seat = mode === 'local' ? localShopper : seatOf(state); if (seat < 0) return;
+  cart = cartFor(seat); shopOpen = true; refresh();
+}
+function buy(key) {
+  if (!cart) return;
+  const it = SHOP.find(r => r[0] === key), own = it[1] === 'up' ? cart.up[key] : cart.inv[key];
+  if (cart.money < it[2] || (it[1] === 'up' ? own >= 3 : own + it[3] > 99)) return;
+  cart.money -= it[2]; if (it[1] === 'up') cart.up[key]++; else cart.inv[key] += it[3];
+  renderShop();
+}
+function shopDone() {
+  if (!cart || !state || state.status !== 'over') return;
+  const seat = cart.seat, pick = { ready: true, money: cart.money, inv: cart.inv, up: cart.up, theme: $('shopTheme').value };
+  if (mode === 'local') {
+    const p = state.players[seat]; p.money = pick.money; p.inv = pick.inv; p.up = pick.up;
+    if (seat === 0) { localShopper = 1; cart = cartFor(1); refresh(); return; }
+    localShopper = 0; shopOpen = false; cart = null;
+    state = newRound(pick.theme, state.players, state.wins, state.round + 1); onState(); refresh(); return;
+  }
+  shopOpen = false; cart = null; sentReady = state.gid;
+  const patch = { shop: {} }; patch.shop['s' + seat] = pick;   // each player writes only their own half
+  wq = wq.catch(() => {}).then(() => ref.update(patch)); wq.catch(e => { sentReady = ''; writeFailed(e, null); });
+  refresh();
+}
+/* Both ready: seat 1 starts the next round; seat 2 steps in if that has not happened after a few seconds. */
+function maybeStartRound() {
+  if (mode !== 'online' || !state || state.status !== 'over' || !state.shop.s0 || !state.shop.s1) return;
+  const seat = seatOf(state), key = state.gid; if (seat < 0 || startKey === key) return;
+  const go = () => {
+    if (mode !== 'online' || !state || state.gid !== key || state.status !== 'over' || startKey === key) return;
+    startKey = key;
+    const sh = state.shop, picks = [sh.s0.theme, sh.s1.theme].filter(v => THEMES[v]);
+    const players = state.players.map((p, i) => ({ uid: p.uid, name: p.name, money: sh['s' + i].money, inv: sh['s' + i].inv, up: sh['s' + i].up }));
+    const next = newRound(picks.length ? picks[Math.floor(Math.random() * picks.length)] : 'random', players, state.wins, state.round + 1);
+    write(next).catch(e => { startKey = ''; writeFailed(e, null); });
+  };
+  if (seat === 0) go(); else if (fallbackKey !== key) { fallbackKey = key; setTimeout(go, 5000); }
+}
+const ICONS = {
+  heavy: '<circle cx="12" cy="12" r="7.5"/>', triple: '<circle cx="5.5" cy="15" r="3"/><circle cx="12" cy="8" r="3"/><circle cx="18.5" cy="15" r="3"/>',
+  sniper: '<path d="M4 20 17 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M21 3l-7 2 5 5z"/>',
+  roller: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="3"/>',
+  rain: '<circle cx="4" cy="9" r="2.2"/><circle cx="8" cy="15" r="2.2"/><circle cx="12" cy="8" r="2.2"/><circle cx="16" cy="15" r="2.2"/><circle cx="20" cy="9" r="2.2"/>',
+  breaker: '<path d="M12 1l2.6 6.2L21 4.5l-2.6 6.3L23 14l-6 .8.6 6.7-5.6-3.8-5.6 3.8.6-6.7-6-.8 4.6-3.2L3 4.5l6.4 2.7z"/>',
+  repair: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>', shield: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="3"/>',
+  chute: '<path d="M3 12a9 9 0 0118 0z"/><path d="M4 12l8 9 8-9" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  engine: '<path d="M4 5l7 7-7 7M13 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  armor: '<path d="M12 2l9 3.5v6.5c0 5.5-4 9-9 10.5C7 21 3 17.500 3 12V5.500z"/>', plating: '<rect x="3" y="13" width="18" height="7" rx="1.500"/><path d="M12 2l5 6h-3.500v3h-3V8H7z"/>',
+};
+function buildShop() {
+  for (const [key, kind, price, pack] of SHOP) {
+    const meta = WEAPONS[key] || GEAR[key], b = document.createElement('button');
+    b.type = 'button'; b.className = 'srow'; b.id = 'buy-' + key;
+    b.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + ICONS[key] + '</svg><span class="sname"><b></b><small></small></span><span class="sprice"></span><span class="spack"></span><span class="sown"></span>';
+    b.querySelector('b').textContent = meta.label; b.querySelector('small').textContent = meta.hint;
+    b.querySelector('.sprice').textContent = fmt(price); b.querySelector('.spack').textContent = kind === 'up' ? '+1' : '×' + pack;
+    b.addEventListener('click', () => buy(key));
+    $(WEAPONS[key] && key !== 'repair' ? 'shopA' : 'shopB').appendChild(b);
+  }
+}
+function renderShop() {
+  if (!cart || !state) return;
+  const local = mode === 'local', p = state.players[cart.seat];
+  $('shopTitle').textContent = local ? p.name + ', buy your kit' : 'Shop';
+  $('shopMoney').textContent = fmt(cart.money);
+  for (const [key, kind, price, pack] of SHOP) {
+    const b = $('buy-' + key), own = kind === 'up' ? cart.up[key] : cart.inv[key], full = kind === 'up' ? own >= 3 : own + pack > 99;
+    b.disabled = cart.money < price || full;
+    b.querySelector('.sown').textContent = kind === 'up' ? own + '/3' : own;
+    b.setAttribute('aria-label', (WEAPONS[key] || GEAR[key]).label + ', ' + fmt(price) + ', you own ' + own);
+  }
+  $('shopUndo').disabled = cart.money === p.money;
+  $('shopDone').textContent = local ? (cart.seat === 0 ? 'Next player' : 'Start next round') : 'Ready for next round';
+  $('shopNote').textContent = local ? 'Pass the device over when you are done.' : 'The next round starts when you are both ready.';
 }
 function startLocal() {
-  mode = 'local'; anim = null;
+  mode = 'local'; anim = null; shopOpen = false; cart = null; localShopper = 0;
   state = newRound($('theme').value, [{ uid: 'L0', name: 'Player 1' }, { uid: 'L1', name: 'Player 2' }], [0, 0], 0);
   aimKey = ''; onState(); refresh();
 }
-function leaveLocal() { mode = 'online'; anim = null; state = null; aimKey = ''; if (net === 'ready') applyRemote(); else refresh(); }
+function leaveLocal() { mode = 'online'; anim = null; state = null; aimKey = ''; shopOpen = false; cart = null; if (net === 'ready') applyRemote(); else refresh(); }
 let resetArmed = 0;
 function resetTable() {
   if (Date.now() - resetArmed > 4000) { resetArmed = Date.now(); $('resetBtn').textContent = 'Click again to clear'; setTimeout(() => { $('resetBtn').textContent = 'Clear the table'; }, 4000); return; }
@@ -480,14 +663,15 @@ function resetTable() {
 /* ---------- turn actions ---------- */
 function moveLimit(seat, x) {
   const base = state.players[seat].x, other = state.players[1 - seat].x;
-  x = clamp(x, Math.max(16, base - FUEL), Math.min(W - 16, base + FUEL));
+  const fuel = fuelOf(state.players[seat]);
+  x = clamp(x, Math.max(16, base - fuel), Math.min(W - 16, base + fuel));
   if (Math.abs(x - other) < 44) x = other + (base < other ? -44 : 44);
   return x;
 }
 function fire() {
   const s = activeSeat(); if (s < 0) return;
   const a = aim[s], p = state.players[s];
-  if (a.weapon !== 'shell' && !(p.ammo[a.weapon] > 0)) a.weapon = 'shell';
+  if (a.weapon !== 'shell' && !(p.inv[a.weapon] > 0)) a.weapon = 'shell';
   const shot = { seq: state.seq + 1, by: s, x: moveLimit(s, a.x == null ? p.x : a.x), angle: a.angle, power: a.power, weapon: a.weapon, wind: state.wind };
   const out = simulate(state, shot), next = advance(state, shot, out);
   startAnim(state, shot, out, next);
@@ -499,7 +683,7 @@ function setAim(patch) {
   const a = aim[s];
   if (patch.angle != null) a.angle = clamp(Math.round(patch.angle), 0, 180);
   if (patch.power != null) a.power = clamp(Math.round(patch.power), 5, 100);
-  if (patch.weapon && (patch.weapon === 'shell' || state.players[s].ammo[patch.weapon] > 0)) a.weapon = patch.weapon;
+  if (patch.weapon && (patch.weapon === 'shell' || state.players[s].inv[patch.weapon] > 0)) a.weapon = patch.weapon;
   if (patch.dx) a.x = moveLimit(s, (a.x == null ? state.players[s].x : a.x) + patch.dx);
   refreshConsole();
 }
@@ -518,12 +702,16 @@ function refresh() {
   $('modeTag').textContent = local ? 'Practice, one device' : seat >= 0 ? 'Online, seat ' + (seat + 1) : 'Online table';
   $('practiceBtn').textContent = local ? 'Back to the online table' : 'Practice on this device';
   $('resetBtn').hidden = local || net !== 'ready' || !s || canWrite === false;
+  if (shopOpen && !(s && s.status === 'over' && !anim && cart && (local || (seat === cart.seat && !s.shop['s' + seat] && sentReady !== s.gid)))) { shopOpen = false; cart = null; }
+  $('stage').hidden = shopOpen; $('console').hidden = shopOpen; $('shop').hidden = !shopOpen;
+  if (shopOpen) renderShop();
   const view = s || demo;
   for (let i = 0; i < 2; i++) {
-    const p = view.players[i], hp = anim ? anim.hp[i] : p ? p.hp : 100;
+    const p = view.players[i], hp = anim ? anim.hp[i] : p ? p.hp : 100, sh = anim ? anim.sh[i] : p ? p.shield : 0;
     $('name' + i).textContent = p ? p.name + (!local && seat === i ? ' (you)' : '') : 'Open seat';
-    $('hp' + i).textContent = p ? hp + ' HP' : 'Nobody here yet';
-    $('hpbar' + i).style.width = (p ? hp : 0) + '%';
+    $('hp' + i).textContent = p ? hp + ' HP' + (sh > 0 ? ' + ' + sh + ' shield' : '') : 'Nobody here yet';
+    $('hpbar' + i).style.width = (p ? Math.min(100, hp / maxHp(p) * 100) : 0) + '%';
+    $('money' + i).textContent = p && s ? fmt(p.money) : '';
     const w = s ? s.wins[i] : 0; $('wins' + i).textContent = w + (w === 1 ? ' win' : ' wins');
     $('card' + i).classList.toggle('turn', !!s && s.status === 'playing' && !anim && s.turn === i);
   }
@@ -549,7 +737,7 @@ function refresh() {
     else if (canWrite === false) overlay('Watching only', 'This account can view the table but can\'t take a seat. Ask the owner to invite you as an Editor.', { alt: practice });
     else overlay('Join ' + host.name + '\'s game', 'One seat is open. Take it and the game starts.', { nick: true, main: ['Take the open seat', takeSeat], alt: practice });
   } else if (anim) {
-    const p = s.players[anim.shot.by]; status = p.name + ' fires ' + WEAPONS[anim.shot.weapon].label;
+    const p = s.players[anim.shot.by], w = WEAPONS[anim.shot.weapon]; status = w.heal ? p.name + ' makes repairs' : p.name + ' fires ' + w.label;
   } else if (s.status === 'playing') {
     const p = s.players[s.turn];
     if (local) { status = p.name + ', your turn'; mine = true; }
@@ -558,9 +746,12 @@ function refresh() {
   } else {
     const wn = s.winner, title = wn < 0 ? 'Draw' : !local && seat === wn ? 'You win' : s.players[wn].name + ' wins';
     status = title;
-    const score = s.players[0].name + ' ' + s.wins[0] + ', ' + s.players[1].name + ' ' + s.wins[1] + '.';
-    if (local || seat >= 0) overlay(title, 'Score so far: ' + score, { theme: true, main: ['Rematch', rematch] });
-    else overlay(title, 'Score so far: ' + score + ' The players can start a rematch.', {});
+    const pay = s.players.map(p => p.name + ' earned ' + fmt(p.earned)).join(', ') + ' this round.';
+    if (shopOpen) status = local ? 'Shop' : 'In the shop';
+    else if (local) overlay(title, pay, { main: [s.players[localShopper].name + ', go to the shop', openShop] });
+    else if (seat < 0) overlay(title, pay + ' The players are in the shop.', {});
+    else if (s.shop['s' + seat] || sentReady === s.gid) overlay(title, 'You are ready. Waiting for ' + s.players[1 - seat].name + ' to finish shopping.', {});
+    else overlay(title, pay + ' Spend it in the shop. The next round starts when you are both ready.', { main: ['Go to the shop', openShop] });
   }
   $('status').textContent = status; $('status').classList.toggle('mine', mine);
   refreshConsole();
@@ -573,13 +764,13 @@ function refreshConsole() {
   $('angleOut').textContent = a.angle + '°'; $('powerOut').textContent = a.power;
   for (const id of ['angle', 'power', 'angDn', 'angUp', 'powDn', 'powUp', 'mvL', 'mvR', 'fire']) $(id).disabled = !on;
   for (const k of WKEYS) {
-    const b = $('w-' + k), left = k === 'shell' ? Infinity : p ? p.ammo[k] : WEAPONS[k].ammo;
-    b.setAttribute('aria-checked', String(a.weapon === k)); b.disabled = !on || !(left > 0);
+    const b = $('w-' + k), left = k === 'shell' ? Infinity : p && p.inv ? p.inv[k] : START_INV[k];
+    b.setAttribute('aria-checked', String(a.weapon === k)); b.disabled = !on || !(left > 0) || (k === 'repair' && p.hp >= maxHp(p));
     b.lastElementChild.textContent = k === 'shell' ? 'no limit' : left + ' left';
   }
   $('whint').textContent = WEAPONS[a.weapon].hint;
-  const used = p && a.x != null ? Math.abs(a.x - p.x) : 0, left = Math.max(0, Math.round(FUEL - used));
-  $('fuelOut').textContent = left + ' m'; $('fuelBar').style.width = (left / FUEL * 100) + '%';
+  const tank = p ? fuelOf(p) : FUEL, used = p && a.x != null ? Math.abs(a.x - p.x) : 0, left = Math.max(0, Math.round(tank - used));
+  $('fuelOut').textContent = left + ' m'; $('fuelBar').style.width = (left / tank * 100) + '%';
   shown[vs] = a.angle;
 }
 
@@ -616,7 +807,7 @@ function drawGround(view, t) {
 }
 function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 const dispY = [null, null];
-function drawTank(i, x, y, t, name, hp, angle, isTurn, now) {
+function drawTank(i, x, y, t, name, hp, mh, sh, angle, isTurn, now) {
   const alive = hp > 0, col = alive ? SEAT_COL[i] : '#4a4f66';
   const tilt = clamp(Math.atan2(terrainY(t, x + 9) - terrainY(t, x - 9), 18), -0.6, 0.6);
   ctx.save(); ctx.translate(x, y);
@@ -630,22 +821,25 @@ function drawTank(i, x, y, t, name, hp, angle, isTurn, now) {
   ctx.font = '600 14px "Saira Semi Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = 'rgba(10,14,28,.6)'; const tw = Math.max(42, ctx.measureText(name).width + 12); rrect(-tw / 2, -62, tw, 28, 3); ctx.fill();
   ctx.fillStyle = '#efe7d6'; ctx.fillText(name, 0, -47);
-  ctx.fillStyle = '#0a0f1c'; ctx.fillRect(-18, -43, 36, 5); ctx.fillStyle = col; ctx.fillRect(-18, -43, 36 * hp / 100, 5);
+  ctx.fillStyle = '#0a0f1c'; ctx.fillRect(-18, -43, 36, 5); ctx.fillStyle = col; ctx.fillRect(-18, -43, 36 * Math.min(1, hp / mh), 5);
+  if (sh > 0 && alive) { ctx.strokeStyle = 'rgba(200,240,255,' + (0.45 + 0.4 * sh / 40) + ')'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, -9, 23, 0, 7); ctx.stroke(); }
   if (isTurn) { const bob = reduce ? 0 : Math.sin(now / 260) * 3; ctx.fillStyle = '#f4b740'; ctx.beginPath(); ctx.moveTo(-7, -78 + bob); ctx.lineTo(7, -78 + bob); ctx.lineTo(0, -68 + bob); ctx.closePath(); ctx.fill(); }
   ctx.restore();
 }
 const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (shopOpen) return;
   resize(); ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const view = state || demo;
   let t = view.terrain, te = 0;
   if (anim) {
     if (anim.start == null) anim.start = now;
     te = (now - anim.start) / 1000; t = anim.terrain;
+    if (anim.out.heal > 0 && !anim.healed && te > 0.15) { anim.healed = true; anim.hp[anim.shot.by] += anim.out.heal; anim.floaters.push({ j: anim.shot.by, v: anim.out.heal, t: 0.15, heal: true }); refresh(); }
     while (anim.bi < anim.out.blasts.length && anim.out.blasts[anim.bi].t <= te) {
       const b = anim.out.blasts[anim.bi++]; carve(anim.terrain, b.x, b.y, b.r);
-      b.hits.forEach(h => { anim.hp[h.j] = Math.max(0, anim.hp[h.j] - h.v); anim.floaters.push({ j: h.j, v: h.v, t: b.t }); });
+      b.hits.forEach(h => { anim.hp[h.j] = Math.max(0, anim.hp[h.j] - h.v); anim.sh[h.j] = Math.max(0, anim.sh[h.j] - h.a); anim.floaters.push({ j: h.j, v: h.v, t: b.t }); });
       refresh();
     }
   }
@@ -656,9 +850,9 @@ function frame(now) {
     const x = anim && anim.shot.by === i ? anim.shot.x : !anim && act === i && aim[i].x != null ? aim[i].x : p.x;
     const ty = terrainY(t, x);
     dispY[i] = dispY[i] == null || Math.abs(ty - dispY[i]) > 220 ? ty : Math.abs(ty - dispY[i]) < 0.5 ? ty : dispY[i] + (ty - dispY[i]) * 0.22;
-    drawTank(i, x, dispY[i], t, p.name, anim ? anim.hp[i] : p.hp, state ? shown[i] : (i ? 135 : 45), !anim && state && state.status === 'playing' && state.turn === i, now);
+    drawTank(i, x, dispY[i], t, p.name, anim ? anim.hp[i] : p.hp, maxHp(p), anim ? anim.sh[i] : p.shield, state ? shown[i] : (i ? 135 : 45), !anim && state && state.status === 'playing' && state.turn === i, now);
   }
-  if (act >= 0) {   // short aim guide: the first moments of the real flight path
+  if (act >= 0 && !WEAPONS[aim[act].weapon].heal) {   // short aim guide: the first moments of the real flight path
     const a = aim[act], w = WEAPONS[a.weapon], x0 = a.x == null ? state.players[act].x : a.x, y0 = terrainY(t, x0), r = a.angle * Math.PI / 180;
     let px = x0 + Math.cos(r) * 20, py = y0 - 14 - Math.sin(r) * 20, vx = Math.cos(r) * a.power * VK, vy = -Math.sin(r) * a.power * VK;
     ctx.fillStyle = 'rgba(239,231,214,.75)';
@@ -666,13 +860,13 @@ function frame(now) {
   }
   if (anim) {
     for (const p of anim.out.projs) {
-      const n = p.pts.length / 2, f = te * 60;
-      if (te < p.end.t) {
+      const n = p.pts.length / 2, f = (te - p.t0) * 60;
+      if (te >= p.t0 && te < p.end.t && n > 1) {
         const i0 = Math.min(n - 2, Math.floor(f)), k = Math.min(1, f - i0), hx = p.pts[i0 * 2] + (p.pts[i0 * 2 + 2] - p.pts[i0 * 2]) * k, hy = p.pts[i0 * 2 + 1] + (p.pts[i0 * 2 + 3] - p.pts[i0 * 2 + 1]) * k;
         ctx.strokeStyle = 'rgba(255,236,180,.55)'; ctx.lineWidth = 2; ctx.beginPath();
         for (let j = Math.max(0, i0 - 14); j <= i0; j++) ctx.lineTo(p.pts[j * 2], p.pts[j * 2 + 1]);
         ctx.lineTo(hx, hy); ctx.stroke();
-        ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(hx, hy, 3.6, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(hx, hy, WEAPONS[anim.shot.weapon].roll ? 5.5 : 3.6, 0, 7); ctx.fill();
         if (hy < 0) { ctx.fillStyle = '#f4b740'; ctx.beginPath(); ctx.moveTo(hx - 6, 12); ctx.lineTo(hx + 6, 12); ctx.lineTo(hx, 3); ctx.closePath(); ctx.fill(); }
       }
     }
@@ -685,7 +879,7 @@ function frame(now) {
     ctx.font = '700 18px "Saira Semi Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'center';
     for (const fl of anim.floaters) {
       const e = te - fl.t; if (e > 1.3) continue; const p = view.players[fl.j], x = anim.shot.by === fl.j ? anim.shot.x : p.x;
-      ctx.globalAlpha = 1 - e / 1.3; ctx.fillStyle = '#ffd0c0'; ctx.fillText('−' + fl.v, x + 30, (dispY[fl.j] || 0) - 40 - e * 26); ctx.globalAlpha = 1;
+      if (e < 0) continue; ctx.globalAlpha = 1 - e / 1.3; ctx.fillStyle = fl.heal ? '#b5e07a' : '#ffd0c0'; ctx.fillText(fl.heal ? '+' + fl.v : fl.v > 0 ? '−' + fl.v : 'blocked', x + 30, (dispY[fl.j] || 0) - 40 - e * 26); ctx.globalAlpha = 1;
     }
     if (te > anim.out.dur + 1) endAnim();
   }
@@ -710,6 +904,8 @@ $('ovMain').addEventListener('click', () => ovMain && ovMain());
 $('ovAlt').addEventListener('click', () => ovAlt && ovAlt());
 $('practiceBtn').addEventListener('click', () => mode === 'local' ? leaveLocal() : startLocal());
 $('resetBtn').addEventListener('click', resetTable);
+$('shopDone').addEventListener('click', shopDone);
+$('shopUndo').addEventListener('click', () => { if (cart) { cart = cartFor(cart.seat); renderShop(); } });
 $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('ovMain').hidden) ovMain && ovMain(); });
 function dragAim(e) {
   const s = activeSeat(); if (s < 0) return;
@@ -722,7 +918,7 @@ cv.addEventListener('pointerdown', e => { if (activeSeat() < 0) return; try { cv
 cv.addEventListener('pointermove', e => { if (e.buttons) dragAim(e); });
 addEventListener('keydown', e => {
   const tag = e.target && e.target.tagName; if (tag === 'INPUT' && e.target.type !== 'range' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
-  const s = activeSeat(); if (s < 0) return;
+  const s = activeSeat(); if (s < 0 || shopOpen) return;
   const big = e.shiftKey ? 5 : 1, k = e.key.toLowerCase();
   if (k === 'arrowleft') setAim({ angle: aim[s].angle + big });
   else if (k === 'arrowright') setAim({ angle: aim[s].angle - big });
@@ -730,7 +926,7 @@ addEventListener('keydown', e => {
   else if (k === 'arrowdown') setAim({ power: aim[s].power - big });
   else if (k === 'a') setAim({ dx: -3 });
   else if (k === 'd') setAim({ dx: 3 });
-  else if (k >= '1' && k <= '4') setAim({ weapon: WKEYS[+k - 1] });
+  else if (k >= '1' && k <= '8') setAim({ weapon: WKEYS[+k - 1] });
   else if (k === ' ' || k === 'enter') { if (tag === 'BUTTON') return; fire(); }
   else return;
   e.preventDefault();
@@ -748,7 +944,7 @@ async function connect() {
   let version=0, last='';const endpoint='/api/ridge?room='+encodeURIComponent(room);
   const load=async()=>{const r=await fetch(endpoint,{cache:'no-store'});if(!r.ok)throw Error('Connection failed');return r.json();};
   const snap=d=>({exists:!!d.doc,data:()=>d.doc,metadata:{fromCache:false}});
-  ref={get:async()=>{let d=await load();version=d.version;return snap(d);},acquire:async()=>({acquired:true}),set:async doc=>{let r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doc,version})});let d=await r.json();if(!r.ok)throw Error(d.error);version=d.version;last=JSON.stringify(doc);remoteDoc=norm(doc);if(mode==='online')applyRemote();},delete:async()=>{throw Error('Use a new room link instead.');}};
+  ref={get:async()=>{let d=await load();version=d.version;return snap(d);},acquire:async()=>({acquired:true}),set:async doc=>{let r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doc,version})});let d=await r.json();if(!r.ok)throw Error(d.error);version=d.version;last=JSON.stringify(doc);remoteDoc=norm(doc);if(mode==='online')applyRemote();},update:async patch=>{const merge=(a,b)=>{const o=Object.assign({},a);for(const k in b)o[k]=b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a&&a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k])?merge(a[k],b[k]):b[k];return o;};for(let tries=0;tries<5;tries++){const cur=await load();if(!cur.doc)throw Error('There is no game to update.');const doc=merge(cur.doc,patch);const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doc,version:cur.version})});const d=await r.json();if(r.ok){version=d.version;last=JSON.stringify(doc);remoteDoc=norm(doc);if(mode==='online')applyRemote();return;}if(r.status!==409)throw Error(d.error);}throw Error('The table changed. Try again.');},delete:async()=>{throw Error('Use a new room link instead.');}};
   $('resetBtn').style.display='none';
   async function poll(){try{const d=await load();const signature=JSON.stringify(d.doc);version=d.version;if(signature!==last){last=signature;remoteDoc=norm(d.doc);if(mode==='online')applyRemote();}net='ready';remoteFresh=true;refresh();}catch(e){net='lost';refresh();}}
   await poll();setInterval(poll,1200);
@@ -760,7 +956,7 @@ function start(saved) {
     if (Array.isArray(saved.aim)) saved.aim.slice(0, 2).forEach((a, i) => { if (a) { aim[i].angle = clamp(+a.angle || aim[i].angle, 0, 180); aim[i].power = clamp(+a.power || 60, 5, 100); } });
     const l = norm(saved.local); if (l) { mode = 'local'; state = l; onState(); }
   } catch (_) {}
-  refresh(); requestAnimationFrame(frame); connect();
+  buildShop(); refresh(); requestAnimationFrame(frame); connect();
 }
 const hot = window.claude && window.claude.hot;
 try { if (hot && hot.snapshot) hot.snapshot(() => ({ nick: $('nick').value, aim: aim.map(a => ({ angle: a.angle, power: a.power })), local: mode === 'local' && !anim ? state : null })); } catch (_) {}
