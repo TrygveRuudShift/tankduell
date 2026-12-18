@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ridge Duel tank game</title>
-<meta name="claude:search" content="Ridge Duel is a two-player online tank artillery game. Two people each take a seat, then take turns setting angle and power to lob shells over hills at each other's tank, with wind, destructible terrain, and a shop between rounds where money earned from hits buys new shells, shields and upgrades. It is a dusk-coloured, cut-paper style take on the classic tanks, tank wars or scorched earth genre, with a practice mode on one device.">
+<meta name="claude:search" content="Ridge Duel is a two-player online tank artillery game. Two people each take a seat, then take turns setting angle and power to lob shells over hills at each other's tank, with wind, destructible terrain, and a shop between rounds where money earned from hits buys new shells, shields and upgrades. It is a dusk-coloured, cut-paper style take on the classic tanks, tank wars or scorched earth genre. A match is first to a set number of rounds, a computer opponent or a second player can share one device, and it has synthesised sound effects.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
 <style>
@@ -35,11 +35,16 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .top h1 em{font-style:normal;color:var(--amber)}
 .tag{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:3px 8px}
 .spacer{flex:1}
+.snd{display:flex;align-items:center;gap:7px;background:transparent;border:1px solid var(--line);border-radius:4px;padding:5px 11px;font-size:14px;font-weight:600;color:var(--bone)}
+.snd:hover{border-color:var(--muted)}
+.snd.off{color:var(--muted)}
+.snd.off .waves{display:none}
 </style>
 <claude-header class="top">
   <h1>Ridge <em>Duel</em></h1>
   <span class="tag" id="modeTag">Online table</span>
   <span class="spacer"></span>
+  <button class="snd" id="muteBtn" title="Turn sound on or off (M)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path class="waves" d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="muteTxt">Sound on</span></button>
 </claude-header>
 
 <main class="app">
@@ -50,7 +55,10 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .pcard.p1{--c:var(--p1)} .pcard.p2{--c:var(--p2)}
 .pcard.turn{box-shadow:0 0 0 2px var(--amber)}
 .pname{font-weight:700;font-size:18px;overflow-wrap:anywhere}
-.pwins{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.pwins{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;display:flex;gap:4px;align-items:center;justify-content:flex-end}
+.pip{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--muted)}
+.pip.on{background:var(--amber);border-color:var(--amber)}
+.roundinfo{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .hpbar{grid-column:1/-1;height:8px;border-radius:2px;background:#0a0f1c;overflow:hidden}
 .hpbar i{display:block;height:100%;width:100%;background:var(--c);transition:width .3s}
 .hpnum{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
@@ -70,6 +78,7 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
   </div>
   <div class="mid">
     <div class="status" id="status" aria-live="polite">Reaching the table</div>
+    <div class="roundinfo" id="roundInfo"></div>
     <div class="wind" title="Wind pushes shells sideways">
       <span>Wind</span>
       <svg id="windArrow" width="46" height="12" viewBox="0 0 46 12" aria-hidden="true"><path d="M1 6h36M30 1l8 5-8 5" fill="none" stroke="#efe7d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -92,6 +101,11 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .fields{display:flex;gap:10px;flex-wrap:wrap}
 .fields label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);flex:1 1 150px}
 .fields input,.fields select{background:#0a0f1c;border:1px solid var(--line);border-radius:4px;padding:8px 10px;font-size:16px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--bone);width:100%}
+.stats{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+.stats th,.stats td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line);font-weight:500}
+.stats th:first-child,.stats td:first-child{text-align:left;color:var(--muted)}
+.stats thead th{font-weight:700;overflow-wrap:anywhere}
+.stats .p1{color:var(--p1)} .stats .p2{color:var(--p2)}
 .btns{display:flex;gap:10px;flex-wrap:wrap}
 .primary{background:var(--amber);color:#1a1405;border:0;border-radius:4px;padding:10px 18px;font-weight:700;font-size:16px;letter-spacing:.04em;text-transform:uppercase}
 .primary:disabled{opacity:.5}
@@ -107,7 +121,23 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
     <div class="card">
       <h2 id="ovTitle">Reaching the table</h2>
       <p id="ovText">Looking for a game in progress.</p>
+      <table class="stats" id="ovStats" hidden>
+        <thead><tr><th></th><th class="p1" id="stName0"></th><th class="p2" id="stName1"></th></tr></thead>
+        <tbody id="stBody"></tbody>
+      </table>
       <div class="fields" id="ovFields" hidden>
+        <label for="opp" id="oppWrap">Opponent<select id="opp">
+          <option value="1">Computer, easy</option>
+          <option value="2" selected>Computer, medium</option>
+          <option value="3">Computer, hard</option>
+          <option value="0">A friend on this device</option>
+        </select></label>
+        <label for="goal" id="goalWrap">Match length<select id="goal">
+          <option value="2">First to 2 rounds</option>
+          <option value="3" selected>First to 3 rounds</option>
+          <option value="5">First to 5 rounds</option>
+          <option value="0">Endless</option>
+        </select></label>
         <label for="nick" id="nickWrap">Your name<input id="nick" maxlength="14" autocomplete="off" placeholder="Player"></label>
         <label for="theme" id="themeWrap">Terrain<select id="theme">
           <option value="random">Surprise me</option>
@@ -248,9 +278,9 @@ claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-w
 .foot .ghost{padding:6px 12px;font-size:14px}
 </style>
 <footer class="foot">
-  <p>Drag on the field to aim, or use <kbd>←</kbd> <kbd>→</kbd> angle, <kbd>↑</kbd> <kbd>↓</kbd> power, <kbd>A</kbd> <kbd>D</kbd> drive, <kbd>1</kbd>–<kbd>8</kbd> shell type, <kbd>Space</kbd> fire.</p>
+  <p>Drag on the field to aim, or use <kbd>←</kbd> <kbd>→</kbd> angle, <kbd>↑</kbd> <kbd>↓</kbd> power, <kbd>A</kbd> <kbd>D</kbd> drive, <kbd>1</kbd>–<kbd>8</kbd> shell type, <kbd>Space</kbd> fire, <kbd>M</kbd> sound. The dashed line is your last shot.</p>
   <div class="btns">
-    <button class="ghost" id="practiceBtn">Practice on this device</button>
+    <button class="ghost" id="practiceBtn">Play on this device</button>
     <button class="ghost" id="resetBtn" hidden>Clear the table</button>
   </div>
 </footer>
@@ -410,6 +440,7 @@ function advance(pre, shot, out) {
   const me = next.players[shot.by]; me.x = shot.x; me.hp = Math.min(maxHp(me), me.hp + out.heal);
   if (shot.weapon !== 'shell') me.inv[shot.weapon] = Math.max(0, (me.inv[shot.weapon] | 0) - 1);
   me.money += out.earn; me.earned += out.earn;
+  if (!WEAPONS[shot.weapon].heal) { const d = out.earn / PAY; me.st.shots++; if (d > 0) { me.st.hits++; me.st.dmg += d; me.st.best = Math.max(me.st.best, d); } }
   const dead = next.players.map(p => p.hp <= 0);
   if (dead[0] || dead[1]) {
     next.status = 'over'; next.winner = dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0; next.shop = {};
@@ -422,16 +453,18 @@ function advance(pre, shot, out) {
 function freshPlayer(p, x) {
   const inv = Object.assign({}, START_INV, p.inv), up = Object.assign({ engine: 0, armor: 0, plating: 0 }, p.up);
   let shield = 0; if (inv.shield > 0) { inv.shield--; shield = 40; }
-  return { uid: p.uid, name: p.name, x, hp: 100 + 20 * up.plating, shield, money: p.money | 0, earned: 0, inv, up };
+  return { uid: p.uid, name: p.name, x, hp: 100 + 20 * up.plating, shield, money: p.money | 0, earned: 0, inv, up, st: Object.assign({ shots: 0, hits: 0, dmg: 0, best: 0 }, p.st) };
 }
+/* A match is first to `goal` round wins (0 = play on forever). Returns the seat that has won the match, or -1. */
+const champOf = s => s && s.goal > 0 && s.status === 'over' ? (s.wins[0] >= s.goal ? 0 : s.wins[1] >= s.goal ? 1 : -1) : -1;
 const newGid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 function pickTheme(v) { return THEMES[v] ? v : Object.keys(THEMES)[Math.floor(Math.random() * 4)]; }
-function newRound(themeChoice, players, wins, round) {
+function newRound(themeChoice, players, wins, round, goal) {
   const gid = newGid(), theme = pickTheme(themeChoice), g = genTerrain(theme, gid);
   return {
     v: 1, gid, theme, terrain: g.terrain, spawn: g.spawn, status: players[0] && players[1] ? 'playing' : 'lobby',
     players: players.map((p, i) => p ? freshPlayer(p, g.spawn[i]) : null),
-    turn: round % 2, wind: Math.round((Math.random() * 2 - 1) * 8), seq: 0, last: null, winner: null, wins: wins.slice(), round, shop: {},
+    turn: round % 2, wind: Math.round((Math.random() * 2 - 1) * 8), seq: 0, last: null, winner: null, wins: wins.slice(), round, goal: goal | 0, shop: {},
   };
 }
 /* Shared data comes from other people: rebuild it field by field before use. */
@@ -444,13 +477,14 @@ function norm(d) {
     status: ['lobby', 'playing', 'over'].includes(d.status) ? d.status : 'lobby',
     players: d.players.map((p, i) => {
       if (!p || typeof p !== 'object') return null;
-      const src = p.inv || p.ammo || {}, up = p.up || {}, inv = {};
+      const src = p.inv || p.ammo || {}, up = p.up || {}, st = p.st || {}, inv = {};
       for (const k of INV_KEYS) inv[k] = int(src[k], 0, 99);
       return { uid: String(p.uid || ''), name: String(p.name || 'Player ' + (i + 1)).slice(0, 14), x: clamp(+p.x || 0, 16, W - 16), hp: int(p.hp, 0, 160), shield: int(p.shield, 0, 40),
-        money: int(p.money, 0, 1e7), earned: int(p.earned, 0, 1e7), inv, up: { engine: int(up.engine, 0, 3), armor: int(up.armor, 0, 3), plating: int(up.plating, 0, 3) } };
+        money: int(p.money, 0, 1e7), earned: int(p.earned, 0, 1e7), inv, up: { engine: int(up.engine, 0, 3), armor: int(up.armor, 0, 3), plating: int(up.plating, 0, 3) },
+        st: { shots: int(st.shots, 0, 1e5), hits: int(st.hits, 0, 1e5), dmg: int(st.dmg, 0, 1e7), best: int(st.best, 0, 999) } };
     }),
     turn: d.turn === 1 ? 1 : 0, wind: int(d.wind, -10, 10), seq: int(d.seq, 0, 1e6), last: null,
-    winner: [0, 1, -1].includes(d.winner) ? d.winner : null, wins: [int(d.wins && d.wins[0], 0, 999), int(d.wins && d.wins[1], 0, 999)], round: int(d.round, 0, 1e6),
+    winner: [0, 1, -1].includes(d.winner) ? d.winner : null, wins: [int(d.wins && d.wins[0], 0, 999), int(d.wins && d.wins[1], 0, 999)], round: int(d.round, 0, 1e6), goal: int(d.goal, 0, 9),
   };
   o.shop = {};
   for (const k of ['s0', 's1']) {
@@ -466,6 +500,172 @@ function norm(d) {
   return o;
 }
 
+/* ---------- computer opponent (practice mode only) ---------- */
+/* The computer plays by the same rules as a person. It tries shots in the real simulation, keeps the best one,
+   then misses by an amount set by its level. Its aim tightens as a round goes on, the way a person finds the range. */
+const BOTS = {
+  1: { label: 'easy',   aErr: 6.5, pErr: 8,   learn: 0.10, floor: 0.55, smart: false, dodge: 0 },
+  2: { label: 'medium', aErr: 3.4, pErr: 4.2, learn: 0.16, floor: 0.35, smart: true,  dodge: 0.3 },
+  3: { label: 'hard',   aErr: 1.7, pErr: 2.1, learn: 0.22, floor: 0.25, smart: true,  dodge: 0.6 },
+};
+const AMMO_WORTH = { shell: 0, heavy: 5, triple: 3, sniper: 5, roller: 7, rain: 12, breaker: 26 };   // extra damage a special shell must promise before the computer spends it
+function driveLimit(s, seat, x) {
+  const base = s.players[seat].x, other = s.players[1 - seat].x, fuel = fuelOf(s.players[seat]);
+  x = clamp(x, Math.max(16, base - fuel), Math.min(W - 16, base + fuel));
+  if (Math.abs(x - other) < 44) x = other + (base < other ? -44 : 44);
+  return x;
+}
+function botScore(s, seat, shot) {
+  const out = simulate(s, shot), foe = s.players[1 - seat], fy = terrainY(s.terrain, foe.x) - 8;
+  const hurt = out.dmg[1 - seat] + out.absorbed[1 - seat] * 0.6 + out.fall[1 - seat], self = out.dmg[seat] + out.fall[seat];
+  let near = 1e4;
+  for (const p of out.projs) if (p.end.hit !== 'split') near = Math.min(near, Math.hypot(p.end.x - foe.x, p.end.y - fy));
+  const kill = out.dmg[1 - seat] + out.fall[1 - seat] >= foe.hp;
+  return { v: hurt - 1.6 * self - near / 200 + (kill ? 60 : 0) - (self >= s.players[seat].hp ? 200 : 0), hurt, self, kill };
+}
+/* A quick, rough flight for every angle and power on a grid: how far from the other tank each one comes down. */
+function botSweep(s, seat, x, windK) {
+  const t = s.terrain, y = terrainY(t, x), foe = s.players[1 - seat], fy = terrainY(t, foe.x) - 8, dt = 1 / 40, list = [];
+  for (let a = 6; a <= 174; a += 4) for (let p = 20; p <= 100; p += 4) {
+    const r = a * Math.PI / 180;
+    let px = x + Math.cos(r) * 20, py = y - 14 - Math.sin(r) * 20, vx = Math.cos(r) * p * VK, vy = -Math.sin(r) * p * VK, d = 1e4;
+    for (let k = 0; k < 560; k++) {
+      vx += s.wind * WINDK * windK * dt; vy += G * dt; px += vx * dt; py += vy * dt;
+      if (px < -60 || px > W + 60 || py > H + 40) break;
+      const dd = Math.hypot(px - foe.x, py - fy);
+      if (dd < 16 || (px >= 0 && px <= W && py >= terrainY(t, px))) { d = dd; break; }
+    }
+    list.push({ angle: a, power: p, d });
+  }
+  return list;
+}
+/* Best angle and power for one shell type: take the most promising rough flights, check them in the real simulation, then walk to the best nearby shot. */
+function botBest(s, seat, weapon, x, sweep) {
+  const score = (angle, power) => { const r = botScore(s, seat, { seq: s.seq + 1, by: seat, x, angle, power, weapon, wind: s.wind }); r.angle = angle; r.power = power; return r; };
+  const bands = {};   // one candidate per 20 degrees, so flat shots and high lobs both get a look
+  for (const c of sweep) { const k = Math.floor(c.angle / 20); if (!bands[k] || c.d < bands[k].d) bands[k] = c; }
+  let best = null;
+  for (const c of Object.values(bands).sort((a, b) => a.d - b.d).slice(0, 5)) { const r = score(c.angle, c.power); if (!best || r.v > best.v) best = r; }
+  for (const st of [2, 1]) for (let n = 0; n < 6; n++) {
+    const a0 = best.angle, p0 = best.power; let moved = false;
+    for (let da = -1; da <= 1; da++) for (let dp = -1; dp <= 1; dp++) {
+      const a = clamp(a0 + da * st, 0, 180), p = clamp(p0 + dp * st, 5, 100); if (a === a0 && p === p0) continue;
+      const r = score(a, p); if (r.v > best.v) { best = r; moved = true; }
+    }
+    if (!moved) break;
+  }
+  best.weapon = weapon; best.x = x; best.worth = best.v - AMMO_WORTH[weapon];
+  return best;
+}
+/* Decide the computer's whole turn. shots = how many it has fired this round, hurt = whether the last shot against it landed. */
+function botPlan(s, seat, level, shots, hurt, rnd) {
+  const L = BOTS[level] || BOTS[2], me = s.players[seat];
+  let x = me.x;
+  if (hurt && rnd() < L.dodge) {   // it was just hit: drive off so the other gun has to find the range again
+    const far = fuelOf(me) * (0.5 + 0.5 * rnd()), a = driveLimit(s, seat, me.x - far), b = driveLimit(s, seat, me.x + far);
+    x = Math.abs(a - me.x) > Math.abs(b - me.x) || (Math.abs(a - me.x) === Math.abs(b - me.x) && rnd() < 0.5) ? a : b;
+  }
+  const sweeps = {}, best = k => { const wk = WEAPONS[k].wind; return botBest(s, seat, k, x, sweeps[wk] || (sweeps[wk] = botSweep(s, seat, x, wk))); };
+  let pick = best('shell');
+  const owned = WKEYS.filter(k => k !== 'shell' && !WEAPONS[k].heal && me.inv[k] > 0);
+  if (L.smart) for (const k of owned) { const b = best(k); if (b.worth > pick.worth) pick = b; }
+  else if (owned.length && rnd() < 0.25) pick = best(owned[Math.floor(rnd() * owned.length)]);
+  const shot = { seq: s.seq + 1, by: seat, x, angle: pick.angle, power: pick.power, weapon: pick.weapon, wind: s.wind };
+  if (L.smart && me.inv.repair > 0 && me.hp <= 45 && !pick.kill && (level > 2 || rnd() < 0.6)) { shot.weapon = 'repair'; return shot; }
+  const f = Math.max(L.floor, 1 - L.learn * shots), g = () => (rnd() + rnd() + rnd() - 1.5) * 2;   // roughly bell-shaped, spread 1
+  for (let tries = 0, k = 1; tries < 4; tries++, k *= 0.5) {
+    shot.angle = clamp(Math.round(pick.angle + g() * L.aErr * f * k), 0, 180);
+    shot.power = clamp(Math.round(pick.power + g() * L.pErr * f * k), 5, 100);
+    if (!L.smart || botScore(s, seat, shot).self <= pick.self) break;   // a careful gunner does not shell itself by mistake
+  }
+  return shot;
+}
+/* The computer spends its money in the same shop. Returns what it bought, as { key: count }. */
+const BOT_WANT = { armor: 5, plating: 5, shield: 4, heavy: 4, sniper: 3, roller: 3, breaker: 3, triple: 2, rain: 2, repair: 2, engine: 1, chute: 1 };
+const BOT_STOCK = { shield: 1, chute: 3, repair: 2 };
+function botShop(p, level, rnd) {
+  const got = {};
+  for (let n = 0; n < 16; n++) {
+    const can = SHOP.filter(([k, kind, price, pack]) => p.money >= price && (kind === 'up' ? p.up[k] < 3 : p.inv[k] + pack <= (BOT_STOCK[k] || 4)));
+    if (!can.length || (level === 1 && rnd() < 0.35)) break;
+    let roll = rnd() * can.reduce((a, it) => a + (level === 1 ? 1 : BOT_WANT[it[0]]), 0), it = can[can.length - 1];
+    for (const c of can) { roll -= level === 1 ? 1 : BOT_WANT[c[0]]; if (roll < 0) { it = c; break; } }
+    p.money -= it[2];
+    if (it[1] === 'up') p.up[it[0]]++; else p.inv[it[0]] += it[3];
+    got[it[0]] = (got[it[0]] || 0) + (it[1] === 'up' ? 1 : it[3]);
+  }
+  return got;
+}
+
+/* ---------- sound ---------- */
+/* Every effect is made on the spot with Web Audio, so there are no sound files. Browsers only let a page make sound
+   after a click or a key press, so the audio starts at the first one. The mute choice is kept in this browser. */
+const sfx = (() => {
+  let ac = null, out = null, hiss = null, muted = false, lastDrive = 0;
+  try { muted = localStorage.getItem('ridge-duel-muted') === '1'; } catch (_) {}
+  function unlock() {
+    try {
+      if (!ac) {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        ac = new AC(); out = ac.createGain(); out.gain.value = muted ? 0 : 0.55;
+        const comp = ac.createDynamicsCompressor(); out.connect(comp); comp.connect(ac.destination);
+        hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+        const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      if (ac.state === 'suspended') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
+    } catch (_) { ac = null; }
+  }
+  const live = () => ac && !muted && ac.state === 'running';
+  function fade(g, t, vol, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+  /* One oscillator sliding from f0 to f1. */
+  function tone(type, f0, f1, dur, vol, delay) {
+    if (!live()) return;
+    try {
+      const t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      fade(g, t, vol, dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+    } catch (_) {}
+  }
+  /* Filtered noise, the filter sliding from f0 to f1: the body of every bang. */
+  function noise(kind, f0, f1, dur, vol, delay) {
+    if (!live()) return;
+    try {
+      const t = ac.currentTime + (delay || 0), n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      n.buffer = hiss; n.loop = true; f.type = kind; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      fade(g, t, vol, dur); n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.05);
+    } catch (_) {}
+  }
+  const notes = (type, list, step, len, vol) => list.forEach((f, i) => { if (f) tone(type, f, f, len, vol, i * step); });
+  return {
+    unlock,
+    get muted() { return muted; },
+    setMuted(v) { muted = !!v; try { localStorage.setItem('ridge-duel-muted', muted ? '1' : '0'); } catch (_) {} if (out) out.gain.value = muted ? 0 : 0.55; },
+    shot(w) {
+      if (w === 'sniper') { noise('highpass', 2500, 900, 0.09, 0.5); tone('square', 880, 220, 0.09, 0.16); return; }
+      const big = w === 'heavy' || w === 'breaker' ? 1 : 0;
+      noise('lowpass', 2200 - big * 700, 260, 0.2 + big * 0.1, 0.7); tone('sine', 170 - big * 50, 48, 0.24 + big * 0.1, 0.8);
+      if (w === 'triple') { noise('lowpass', 2200, 300, 0.12, 0.4, 0.06); noise('lowpass', 2200, 300, 0.12, 0.4, 0.12); }
+    },
+    blast(r) { const k = clamp((r - 13) / 72, 0, 1); noise('lowpass', 1400 - 500 * k, 70, 0.35 + 0.55 * k, 0.6 + 0.35 * k); tone('sine', 120 - 45 * k, 32, 0.3 + 0.5 * k, 0.7 + 0.25 * k); },
+    hit() { tone('square', 330, 120, 0.14, 0.2); tone('triangle', 620, 240, 0.1, 0.24, 0.01); },
+    block() { tone('sine', 1250, 1650, 0.2, 0.2); tone('sine', 1900, 2300, 0.14, 0.1, 0.03); },
+    split() { noise('highpass', 3000, 1500, 0.07, 0.35); tone('triangle', 760, 380, 0.08, 0.2); },
+    pop() { noise('bandpass', 1800, 700, 0.16, 0.16); },
+    heal() { notes('triangle', [523, 659, 784, 1047], 0.08, 0.16, 0.2); },
+    buy() { notes('square', [988, 1319], 0.07, 0.12, 0.09); },
+    undo() { notes('square', [660, 494], 0.07, 0.1, 0.08); },
+    ready() { notes('triangle', [587, 880], 0.09, 0.14, 0.18); },
+    turn() { notes('sine', [660, 880], 0.11, 0.16, 0.2); },
+    start() { noise('lowpass', 500, 200, 0.12, 0.4); noise('lowpass', 500, 200, 0.12, 0.4, 0.16); tone('triangle', 392, 392, 0.3, 0.2, 0.32); },
+    win() { notes('triangle', [523, 659, 784, 1047], 0.12, 0.26, 0.24); },
+    lose() { notes('triangle', [392, 330, 262], 0.2, 0.34, 0.22); },
+    draw() { notes('triangle', [440, 440], 0.2, 0.26, 0.2); },
+    matchWin() { notes('triangle', [523, 523, 523, 659, 784, 659, 784, 1047], 0.14, 0.3, 0.24); notes('sine', [262, 0, 0, 330, 392, 0, 392, 523], 0.14, 0.34, 0.2); },
+    matchLose() { notes('triangle', [392, 370, 349, 294, 262], 0.24, 0.42, 0.22); },
+    drive() { if (!live() || ac.currentTime - lastDrive < 0.09) return; lastDrive = ac.currentTime; tone('sawtooth', 62, 55, 0.08, 0.1); },
+  };
+})();
+
 /* ---------- app state ---------- */
 let db = null, user = null, ref = null, myId = null, canWrite = null;
 let mode = 'online';                       // 'online' | 'local'
@@ -473,6 +673,9 @@ let net = 'connecting';                    // 'connecting' | 'ready' | 'off' | '
 let slow = false, remoteDoc = null, remoteFresh = false;
 let state = null, anim = null, unsaved = null, busy = false;
 let shopOpen = false, cart = null, localShopper = 0, sentReady = '', startKey = '', fallbackKey = '';
+let bot = 0, botTurn = null, botMem = { gid: '', shots: 0, hp: 0 }, botNote = '', botShopKey = '';   // computer opponent: level (0 = none), its turn in progress, what it remembers of the round
+const traces = [null, null];                // each gun's last shot, drawn as a dashed ghost line
+let sparks = [], sparkAt = 0, sparkEnd = 0, cuePrev = null;
 const aim = [{ angle: 45, power: 60, weapon: 'shell', x: null }, { angle: 135, power: 60, weapon: 'shell', x: null }];
 const shown = [45, 135];
 let aimKey = '';
@@ -481,10 +684,10 @@ const demo = (() => { const g = genTerrain('meadow', 'ridge-duel-demo'); return 
 const seatOf = d => d && myId ? d.players.findIndex(p => p && p.uid === myId) : -1;
 function activeSeat() {
   if (!state || state.status !== 'playing' || anim || busy) return -1;
-  if (mode === 'local') return state.turn;
+  if (mode === 'local') return bot && state.turn === 1 ? -1 : state.turn;
   return seatOf(state) === state.turn && net === 'ready' ? state.turn : -1;
 }
-const viewSeat = () => { const a = activeSeat(); if (a >= 0) return a; const s = mode === 'local' ? (state ? state.turn : 0) : seatOf(state); return s >= 0 ? s : 0; };
+const viewSeat = () => { const a = activeSeat(); if (a >= 0) return a; const s = mode === 'local' ? (state && !bot ? state.turn : 0) : seatOf(state); return s >= 0 ? s : 0; };
 
 function onState() {
   if (!state) return;
@@ -496,8 +699,11 @@ function onState() {
   }
 }
 function startAnim(pre, shot, out, final) {
-  anim = { gid: pre.gid, seq: shot.seq, pre, shot, out, final, start: null, terrain: pre.terrain.slice(), bi: 0, hp: pre.players.map(p => p.hp), sh: pre.players.map(p => p.shield), healed: false, floaters: [] };
+  anim = { gid: pre.gid, seq: shot.seq, pre, shot, out, final, start: null, terrain: pre.terrain.slice(), bi: 0, hp: pre.players.map(p => p.hp), sh: pre.players.map(p => p.shield), healed: false, floaters: [], splits: out.projs.filter(p => p.end.hit === 'split').map(p => p.end.t) };
   shown[shot.by] = shot.angle;
+  if (WEAPONS[shot.weapon].heal) return;
+  traces[shot.by] = { gid: pre.gid, angle: shot.angle, power: shot.power, projs: out.projs.map(p => ({ pts: p.pts, hit: p.end.hit })) };
+  sfx.shot(shot.weapon);
 }
 function endAnim() { state = anim.final; anim = null; onState(); refresh(); }
 
@@ -555,7 +761,7 @@ async function takeSeat() {
     if (snap.metadata && snap.metadata.fromCache && !snap.exists) { toast('Still syncing with the table. Try again in a moment.'); return; }
     const cur = norm(snap.exists ? snap.data() : null);
     let next;
-    if (!cur) next = newRound($('theme').value, [{ uid: myId, name: nick('Player 1') }, null], [0, 0], 0);
+    if (!cur) next = newRound($('theme').value, [{ uid: myId, name: nick('Player 1') }, null], [0, 0], 0, +$('goal').value);
     else if (seatOf(cur) >= 0) return;
     else {
       const free = cur.players.findIndex(p => !p);
@@ -572,7 +778,12 @@ async function takeSeat() {
 const cartFor = seat => { const p = state.players[seat]; return { seat, money: p.money, inv: Object.assign({}, p.inv), up: Object.assign({}, p.up) }; };
 function openShop() {
   if (!state || state.status !== 'over') return;
-  const seat = mode === 'local' ? localShopper : seatOf(state); if (seat < 0) return;
+  const seat = mode === 'local' ? localShopper : seatOf(state); if (seat < 0 || champOf(state) >= 0) return;
+  if (mode === 'local' && bot && botShopKey !== state.gid) {   // the computer shops first, so you can see what it bought
+    botShopKey = state.gid;
+    const got = botShop(state.players[1], bot, Math.random), list = Object.keys(got).map(k => (WEAPONS[k] || GEAR[k]).label + (got[k] > 1 ? ' ×' + got[k] : ''));
+    botNote = list.length ? 'The computer bought: ' + list.join(', ') + '.' : 'The computer kept its money.';
+  }
   cart = cartFor(seat); shopOpen = true; refresh();
 }
 function buy(key) {
@@ -580,18 +791,18 @@ function buy(key) {
   const it = SHOP.find(r => r[0] === key), own = it[1] === 'up' ? cart.up[key] : cart.inv[key];
   if (cart.money < it[2] || (it[1] === 'up' ? own >= 3 : own + it[3] > 99)) return;
   cart.money -= it[2]; if (it[1] === 'up') cart.up[key]++; else cart.inv[key] += it[3];
-  renderShop();
+  sfx.buy(); renderShop();
 }
 function shopDone() {
   if (!cart || !state || state.status !== 'over') return;
   const seat = cart.seat, pick = { ready: true, money: cart.money, inv: cart.inv, up: cart.up, theme: $('shopTheme').value };
   if (mode === 'local') {
     const p = state.players[seat]; p.money = pick.money; p.inv = pick.inv; p.up = pick.up;
-    if (seat === 0) { localShopper = 1; cart = cartFor(1); refresh(); return; }
+    if (seat === 0 && !bot) { localShopper = 1; cart = cartFor(1); sfx.ready(); refresh(); return; }
     localShopper = 0; shopOpen = false; cart = null;
-    state = newRound(pick.theme, state.players, state.wins, state.round + 1); onState(); refresh(); return;
+    state = newRound(pick.theme, state.players, state.wins, state.round + 1, state.goal); onState(); refresh(); return;
   }
-  shopOpen = false; cart = null; sentReady = state.gid;
+  shopOpen = false; cart = null; sentReady = state.gid; sfx.ready();
   const patch = { shop: {} }; patch.shop['s' + seat] = pick;   // each player writes only their own half
   wq = wq.catch(() => {}).then(() => ref.update(patch)); wq.catch(e => { sentReady = ''; writeFailed(e, null); });
   refresh();
@@ -603,12 +814,30 @@ function maybeStartRound() {
   const go = () => {
     if (mode !== 'online' || !state || state.gid !== key || state.status !== 'over' || startKey === key) return;
     startKey = key;
-    const sh = state.shop, picks = [sh.s0.theme, sh.s1.theme].filter(v => THEMES[v]);
-    const players = state.players.map((p, i) => ({ uid: p.uid, name: p.name, money: sh['s' + i].money, inv: sh['s' + i].inv, up: sh['s' + i].up }));
-    const next = newRound(picks.length ? picks[Math.floor(Math.random() * picks.length)] : 'random', players, state.wins, state.round + 1);
+    const sh = state.shop, picks = [sh.s0.theme, sh.s1.theme].filter(v => THEMES[v]), theme = picks.length ? picks[Math.floor(Math.random() * picks.length)] : 'random', champ = champOf(state);
+    let next;
+    if (champ >= 0) {   // the match is decided and both asked for another: a fresh start, and the loser shoots first
+      next = newRound(theme, state.players.map(p => ({ uid: p.uid, name: p.name })), [0, 0], 0, state.goal); next.turn = 1 - champ;
+    } else {
+      const players = state.players.map((p, i) => ({ uid: p.uid, name: p.name, money: sh['s' + i].money, inv: sh['s' + i].inv, up: sh['s' + i].up, st: p.st }));
+      next = newRound(theme, players, state.wins, state.round + 1, state.goal);
+    }
     write(next).catch(e => { startKey = ''; writeFailed(e, null); });
   };
   if (seat === 0) go(); else if (fallbackKey !== key) { fallbackKey = key; setTimeout(go, 5000); }
+}
+/* After a match, "Play again" uses the same ready marks as the shop: online, the new match starts when both have asked. */
+function rematch() {
+  const champ = champOf(state); if (champ < 0) return;
+  if (mode === 'local') {
+    state = newRound($('theme').value, state.players.map(p => ({ uid: p.uid, name: p.name })), [0, 0], 0, state.goal); state.turn = 1 - champ;
+    localShopper = 0; botShopKey = ''; onState(); refresh(); return;
+  }
+  const seat = seatOf(state); if (seat < 0 || sentReady === state.gid) return;
+  sentReady = state.gid; sfx.ready();
+  const patch = { shop: {} }; patch.shop['s' + seat] = { ready: true, theme: 'random' };
+  wq = wq.catch(() => {}).then(() => ref.update(patch)); wq.catch(e => { sentReady = ''; writeFailed(e, null); });
+  refresh();
 }
 const ICONS = {
   heavy: '<circle cx="12" cy="12" r="7.5"/>', triple: '<circle cx="5.5" cy="15" r="3"/><circle cx="12" cy="8" r="3"/><circle cx="18.5" cy="15" r="3"/>',
@@ -635,7 +864,7 @@ function buildShop() {
 function renderShop() {
   if (!cart || !state) return;
   const local = mode === 'local', p = state.players[cart.seat];
-  $('shopTitle').textContent = local ? p.name + ', buy your kit' : 'Shop';
+  $('shopTitle').textContent = local && !bot ? p.name + ', buy your kit' : 'Shop';
   $('shopMoney').textContent = fmt(cart.money);
   for (const [key, kind, price, pack] of SHOP) {
     const b = $('buy-' + key), own = kind === 'up' ? cart.up[key] : cart.inv[key], full = kind === 'up' ? own >= 3 : own + pack > 99;
@@ -644,15 +873,17 @@ function renderShop() {
     b.setAttribute('aria-label', (WEAPONS[key] || GEAR[key]).label + ', ' + fmt(price) + ', you own ' + own);
   }
   $('shopUndo').disabled = cart.money === p.money;
-  $('shopDone').textContent = local ? (cart.seat === 0 ? 'Next player' : 'Start next round') : 'Ready for next round';
-  $('shopNote').textContent = local ? 'Pass the device over when you are done.' : 'The next round starts when you are both ready.';
+  $('shopDone').textContent = local ? (cart.seat === 0 && !bot ? 'Next player' : 'Start next round') : 'Ready for next round';
+  $('shopNote').textContent = local ? (bot ? botNote : 'Pass the device over when you are done.') : 'The next round starts when you are both ready.';
 }
+/* Playing on this device: first a setup card (opponent, match length, terrain), then the game. */
+function openSetup() { mode = 'local'; anim = null; botTurn = null; state = null; aimKey = ''; shopOpen = false; cart = null; refresh(); }
 function startLocal() {
-  mode = 'local'; anim = null; shopOpen = false; cart = null; localShopper = 0;
-  state = newRound($('theme').value, [{ uid: 'L0', name: 'Player 1' }, { uid: 'L1', name: 'Player 2' }], [0, 0], 0);
+  mode = 'local'; anim = null; botTurn = null; shopOpen = false; cart = null; localShopper = 0; botShopKey = ''; bot = clamp(+$('opp').value | 0, 0, 3);
+  state = newRound($('theme').value, [{ uid: 'L0', name: bot ? 'You' : 'Player 1' }, { uid: 'L1', name: bot ? 'Computer' : 'Player 2' }], [0, 0], 0, +$('goal').value);
   aimKey = ''; onState(); refresh();
 }
-function leaveLocal() { mode = 'online'; anim = null; state = null; aimKey = ''; shopOpen = false; cart = null; if (net === 'ready') applyRemote(); else refresh(); }
+function leaveLocal() { mode = 'online'; anim = null; botTurn = null; state = null; aimKey = ''; shopOpen = false; cart = null; if (net === 'ready') applyRemote(); else refresh(); }
 let resetArmed = 0;
 function resetTable() {
   if (Date.now() - resetArmed > 4000) { resetArmed = Date.now(); $('resetBtn').textContent = 'Click again to clear'; setTimeout(() => { $('resetBtn').textContent = 'Clear the table'; }, 4000); return; }
@@ -661,22 +892,37 @@ function resetTable() {
 }
 
 /* ---------- turn actions ---------- */
-function moveLimit(seat, x) {
-  const base = state.players[seat].x, other = state.players[1 - seat].x;
-  const fuel = fuelOf(state.players[seat]);
-  x = clamp(x, Math.max(16, base - fuel), Math.min(W - 16, base + fuel));
-  if (Math.abs(x - other) < 44) x = other + (base < other ? -44 : 44);
-  return x;
-}
+const moveLimit = (seat, x) => driveLimit(state, seat, x);
 function fire() {
   const s = activeSeat(); if (s < 0) return;
   const a = aim[s], p = state.players[s];
   if (a.weapon !== 'shell' && !(p.inv[a.weapon] > 0)) a.weapon = 'shell';
-  const shot = { seq: state.seq + 1, by: s, x: moveLimit(s, a.x == null ? p.x : a.x), angle: a.angle, power: a.power, weapon: a.weapon, wind: state.wind };
+  launch({ seq: state.seq + 1, by: s, x: moveLimit(s, a.x == null ? p.x : a.x), angle: a.angle, power: a.power, weapon: a.weapon, wind: state.wind });
+}
+function launch(shot) {
   const out = simulate(state, shot), next = advance(state, shot, out);
   startAnim(state, shot, out, next);
   if (mode === 'online') write(next).catch(e => writeFailed(e, next));
   refresh();
+}
+/* The computer's turn, a frame at a time: a short pause, then it plans, swings its gun round (driving first if it wants to), and fires. */
+function botStep(now) {
+  if (mode !== 'local' || !bot || !state || state.status !== 'playing' || state.turn !== 1 || anim) { botTurn = null; return; }
+  if (!botTurn) { botTurn = { at: now + 450 }; return; }
+  if (!botTurn.shot) {
+    if (now < botTurn.at) return;
+    const me = state.players[1];
+    if (botMem.gid !== state.gid) botMem = { gid: state.gid, shots: 0, hp: me.hp };
+    const shot = botPlan(state, 1, bot, botMem.shots, me.hp < botMem.hp, Math.random);
+    shot.x = driveLimit(state, 1, shot.x); botMem.hp = me.hp;
+    botTurn = { shot, t0: performance.now(), dur: 800 + Math.random() * 700 + Math.abs(shot.x - me.x) * 9, from: shown[1], x0: me.x, x: me.x };
+    return;
+  }
+  const b = botTurn, k = clamp((now - b.t0) / b.dur, 0, 1), ease = v => v * v * (3 - 2 * v);
+  if (b.shot.x !== b.x0 && k < 0.6) sfx.drive();
+  b.x = b.x0 + (b.shot.x - b.x0) * ease(Math.min(1, k / 0.6));
+  if (!WEAPONS[b.shot.weapon].heal) shown[1] = b.from + (b.shot.angle - b.from) * ease(Math.min(1, k / 0.85));
+  if (k >= 1) { botTurn = null; botMem.shots++; launch(b.shot); }
 }
 function setAim(patch) {
   const s = activeSeat(); if (s < 0) return;
@@ -684,7 +930,7 @@ function setAim(patch) {
   if (patch.angle != null) a.angle = clamp(Math.round(patch.angle), 0, 180);
   if (patch.power != null) a.power = clamp(Math.round(patch.power), 5, 100);
   if (patch.weapon && (patch.weapon === 'shell' || state.players[s].inv[patch.weapon] > 0)) a.weapon = patch.weapon;
-  if (patch.dx) a.x = moveLimit(s, (a.x == null ? state.players[s].x : a.x) + patch.dx);
+  if (patch.dx) { const from = a.x == null ? state.players[s].x : a.x; a.x = moveLimit(s, from + patch.dx); if (a.x !== from) sfx.drive(); }
   refreshConsole();
 }
 
@@ -693,14 +939,25 @@ let ovMain = null, ovAlt = null;
 function overlay(title, text, o) {
   o = o || {};
   $('ov').hidden = false; $('ovTitle').textContent = title; $('ovText').textContent = text; $('ovText').hidden = !text;
-  $('ovFields').hidden = !(o.nick || o.theme); $('nickWrap').hidden = !o.nick; $('themeWrap').hidden = !o.theme;
+  $('ovFields').hidden = !(o.nick || o.theme || o.opp || o.goal); $('nickWrap').hidden = !o.nick; $('themeWrap').hidden = !o.theme; $('oppWrap').hidden = !o.opp; $('goalWrap').hidden = !o.goal;
+  $('ovStats').hidden = !o.stats; if (o.stats) fillStats();
   $('ovMain').hidden = !o.main; if (o.main) { $('ovMain').textContent = o.main[0]; ovMain = o.main[1]; $('ovMain').disabled = !!busy; }
   $('ovAlt').hidden = !o.alt; if (o.alt) { $('ovAlt').textContent = o.alt[0]; ovAlt = o.alt[1]; }
 }
+function fillStats() {
+  const p = state.players, body = $('stBody'), pct = q => q.st.shots ? Math.round(q.st.hits / q.st.shots * 100) + '%' : '–';
+  $('stName0').textContent = p[0].name; $('stName1').textContent = p[1].name; body.textContent = '';
+  for (const row of [['Rounds won', state.wins[0], state.wins[1]], ['Damage dealt', p[0].st.dmg, p[1].st.dmg], ['Shots that hit', pct(p[0]), pct(p[1])], ['Best shot', p[0].st.best, p[1].st.best]]) {
+    const tr = document.createElement('tr');
+    for (const v of row) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+    body.appendChild(tr);
+  }
+}
 function refresh() {
-  const local = mode === 'local', seat = local ? -1 : seatOf(state), s = state, practice = ['Practice on this device', startLocal];
-  $('modeTag').textContent = local ? 'Practice, one device' : seat >= 0 ? 'Online, seat ' + (seat + 1) : 'Online table';
-  $('practiceBtn').textContent = local ? 'Back to the online table' : 'Practice on this device';
+  const local = mode === 'local', seat = local ? -1 : seatOf(state), s = state, practice = ['Play on this device', openSetup];
+  const you = i => local ? !!bot && i === 0 : seat === i, goal = s ? s.goal : 0;
+  $('modeTag').textContent = local ? (!s ? 'This device' : bot ? 'Versus computer, ' + BOTS[bot].label : 'Two players, one device') : seat >= 0 ? 'Online, seat ' + (seat + 1) : 'Online table';
+  $('practiceBtn').textContent = local ? 'Back to the online table' : 'Play on this device';
   $('resetBtn').hidden = local || net !== 'ready' || !s || canWrite === false;
   if (shopOpen && !(s && s.status === 'over' && !anim && cart && (local || (seat === cart.seat && !s.shop['s' + seat] && sentReady !== s.gid)))) { shopOpen = false; cart = null; }
   $('stage').hidden = shopOpen; $('console').hidden = shopOpen; $('shop').hidden = !shopOpen;
@@ -712,49 +969,97 @@ function refresh() {
     $('hp' + i).textContent = p ? hp + ' HP' + (sh > 0 ? ' + ' + sh + ' shield' : '') : 'Nobody here yet';
     $('hpbar' + i).style.width = (p ? Math.min(100, hp / maxHp(p) * 100) : 0) + '%';
     $('money' + i).textContent = p && s ? fmt(p.money) : '';
-    const w = s ? s.wins[i] : 0; $('wins' + i).textContent = w + (w === 1 ? ' win' : ' wins');
+    const w = s ? s.wins[i] : 0, wEl = $('wins' + i), key = goal + ':' + w;
+    if (wEl.dataset.key !== key) {
+      wEl.dataset.key = key; wEl.textContent = '';
+      if (goal) {   // one pip for each round a player needs to win the match
+        wEl.setAttribute('role', 'img'); wEl.setAttribute('aria-label', w + ' of ' + goal + ' rounds won');
+        for (let k = 0; k < goal; k++) { const pip = document.createElement('i'); pip.className = k < w ? 'pip on' : 'pip'; wEl.appendChild(pip); }
+      } else { wEl.removeAttribute('role'); wEl.removeAttribute('aria-label'); wEl.textContent = w + (w === 1 ? ' win' : ' wins'); }
+    }
     $('card' + i).classList.toggle('turn', !!s && s.status === 'playing' && !anim && s.turn === i);
   }
+  $('roundInfo').textContent = !s ? '' : s.status === 'lobby' ? (goal ? 'First to ' + goal : '') : 'Round ' + (s.round + 1) + (goal ? ' · first to ' + goal : '');
   const wind = s && s.status !== 'lobby' ? (anim ? anim.shot.wind : s.wind) : 0;
   $('windVal').textContent = Math.abs(wind);
   $('windArrow').style.transform = 'scaleX(' + (wind < 0 ? -1 : 1) + ')'; $('windArrow').style.opacity = wind === 0 ? 0.25 : 1;
 
   let status = '', mine = false; $('ov').hidden = true;
-  if (!local && net === 'connecting') {
+  if (local && !s) {
+    status = 'Set up a game';
+    overlay('Play on this device', 'Take on the computer, or pass this device between two players.', { opp: true, goal: true, theme: true, main: ['Start', startLocal], alt: ['Back to the online table', leaveLocal] });
+  } else if (!local && net === 'connecting') {
     status = 'Reaching the table';
-    overlay('Reaching the table', slow ? 'The table can\'t be reached yet. Check your connection. You can practice while it loads.' : 'Looking for a game in progress.', { alt: practice });
+    overlay('Reaching the table', slow ? 'The table can\'t be reached yet. Check your connection. You can play on this device while it loads.' : 'Looking for a game in progress.', { alt: practice });
   } else if (!local && (net === 'off' || net === 'lost')) {
     status = 'Offline';
-    overlay(net === 'off' ? 'Online play is off here' : 'Lost the table', net === 'off' ? 'Open this page signed in to Claude to take a seat. You can still play two-player on this device.' : 'The connection to the table ended. Reload the page to rejoin, or keep playing on this device.', { main: practice });
+    overlay(net === 'off' ? 'Online play is off here' : 'Lost the table', net === 'off' ? 'Open this page signed in to Claude to take a seat. You can still play the computer or a friend on this device.' : 'The connection to the table ended. Reload the page to rejoin, or keep playing on this device.', { main: practice });
   } else if (!s) {
     status = 'No game yet';
     if (canWrite === false) overlay('Watching only', 'This account can view the table but can\'t take a seat. Ask the owner to invite you as an Editor.', { alt: practice });
-    else overlay('Start a game', 'Take the first seat, then share this page with your friend so they can take the other one.', { nick: true, theme: true, main: ['Take seat 1', takeSeat], alt: practice });
+    else overlay('Start a game', 'Take the first seat, then share this page with your friend so they can take the other one.', { nick: true, theme: true, goal: true, main: ['Take seat 1', takeSeat], alt: practice });
   } else if (s.status === 'lobby') {
     status = 'Waiting for a second player';
     const host = s.players[0] || s.players[1];
     if (seat >= 0) overlay('Waiting for your friend', 'You have a seat. Share this page with your friend and invite them by email as an Editor, so they can take the other seat. The game starts when they join.', { alt: practice });
     else if (canWrite === false) overlay('Watching only', 'This account can view the table but can\'t take a seat. Ask the owner to invite you as an Editor.', { alt: practice });
-    else overlay('Join ' + host.name + '\'s game', 'One seat is open. Take it and the game starts.', { nick: true, main: ['Take the open seat', takeSeat], alt: practice });
+    else overlay('Join ' + host.name + '\'s game', 'One seat is open. ' + (goal ? 'The match is first to ' + goal + ' rounds. ' : '') + 'Take it and the game starts.', { nick: true, main: ['Take the open seat', takeSeat], alt: practice });
   } else if (anim) {
-    const p = s.players[anim.shot.by], w = WEAPONS[anim.shot.weapon]; status = w.heal ? p.name + ' makes repairs' : p.name + ' fires ' + w.label;
+    const by = anim.shot.by, p = s.players[by], w = WEAPONS[anim.shot.weapon];
+    status = w.heal ? (you(by) ? 'You make repairs' : p.name + ' makes repairs') : (you(by) ? 'You fire ' : p.name + ' fires ') + w.label;
   } else if (s.status === 'playing') {
     const p = s.players[s.turn];
-    if (local) { status = p.name + ', your turn'; mine = true; }
+    if (local && bot) { status = s.turn === 0 ? 'Your turn' : 'The computer is aiming'; mine = s.turn === 0; }
+    else if (local) { status = p.name + ', your turn'; mine = true; }
     else if (seat === s.turn) { status = 'Your turn'; mine = true; }
     else status = seat >= 0 ? 'Waiting for ' + p.name : p.name + '\'s turn';
-  } else {
-    const wn = s.winner, title = wn < 0 ? 'Draw' : !local && seat === wn ? 'You win' : s.players[wn].name + ' wins';
+  } else if (champOf(s) >= 0) {   // the match is decided: final result, then a fresh start
+    const c = champOf(s), title = you(c) ? 'You win the match' : s.players[c].name + ' wins the match', o = { stats: true };
+    let text = 'Final score ' + s.wins[c] + '–' + s.wins[1 - c] + ' after ' + (s.round + 1) + ' rounds.';
     status = title;
-    const pay = s.players.map(p => p.name + ' earned ' + fmt(p.earned)).join(', ') + ' this round.';
+    if (local) { o.main = ['Play again', rematch]; o.alt = ['Change the setup', openSetup]; }
+    else if (seat >= 0 && (s.shop['s' + seat] || sentReady === s.gid)) text += ' You are ready for another match. Waiting for ' + s.players[1 - seat].name + '.';
+    else if (seat >= 0) { o.main = ['Play again', rematch]; if (s.shop['s' + (1 - seat)]) text += ' ' + s.players[1 - seat].name + ' wants another match.'; }
+    overlay(title, text, o);
+  } else {
+    const wn = s.winner, title = wn < 0 ? 'Draw' : you(wn) ? 'You win the round' : s.players[wn].name + ' wins the round';
+    status = title;
+    const pay = s.players.map((p, i) => (you(i) ? 'You' : p.name) + ' earned ' + fmt(p.earned)).join(', ') + ' this round.' + (goal ? ' The score is ' + s.wins[0] + '–' + s.wins[1] + ', first to ' + goal + '.' : '');
     if (shopOpen) status = local ? 'Shop' : 'In the shop';
-    else if (local) overlay(title, pay, { main: [s.players[localShopper].name + ', go to the shop', openShop] });
+    else if (local) overlay(title, pay, { main: [bot ? 'Go to the shop' : s.players[localShopper].name + ', go to the shop', openShop] });
     else if (seat < 0) overlay(title, pay + ' The players are in the shop.', {});
     else if (s.shop['s' + seat] || sentReady === s.gid) overlay(title, 'You are ready. Waiting for ' + s.players[1 - seat].name + ' to finish shopping.', {});
     else overlay(title, pay + ' Spend it in the shop. The next round starts when you are both ready.', { main: ['Go to the shop', openShop] });
   }
   $('status').textContent = status; $('status').classList.toggle('mine', mine);
-  refreshConsole();
+  refreshConsole(); cues();
+}
+/* Sounds for changes of phase: a round starting, your turn coming up, a round or the match ending. */
+function cues() {
+  const s = state, cur = { mode, gid: s ? s.gid : '', status: s ? s.status : 'none', turn: s ? s.turn : 0, anim: !!anim }, p = cuePrev || cur;
+  cuePrev = cur;
+  if (!s || anim || p.mode !== cur.mode) return;
+  const me = mode === 'local' ? (bot ? 0 : -1) : seatOf(s);
+  if (s.status === 'playing') {
+    if (p.status !== 'playing' || p.gid !== cur.gid) sfx.start();
+    else if ((p.anim || p.turn !== cur.turn) && (me < 0 ? mode === 'local' : s.turn === me)) sfx.turn();
+  } else if (s.status === 'over' && p.gid === cur.gid && (p.status === 'playing' || p.anim)) {
+    const good = me < 0 || s.winner === me;
+    if (champOf(s) >= 0) { sparkEnd = performance.now() + 9000; (good ? sfx.matchWin : sfx.matchLose)(); }
+    else if (s.winner < 0) sfx.draw(); else (good ? sfx.win : sfx.lose)();
+  }
+}
+/* A few bursts over the field when a match is won. */
+function fireworks(now, champ) {
+  if (reduce) return;
+  if (now > sparkAt) {
+    sparkAt = now + 450 + Math.random() * 550; sfx.pop();
+    const x = 110 + Math.random() * (W - 220), y = 50 + Math.random() * 150, col = Math.random() < 0.6 ? SEAT_COL[champ] : '#f4b740';
+    for (let i = 0; i < 34; i++) { const a = Math.random() * 6.283, v = 40 + Math.random() * 120; sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: now, col }); }
+  }
+  sparks = sparks.filter(q => now - q.t < 1300);
+  for (const q of sparks) { const e = (now - q.t) / 1000; ctx.globalAlpha = 1 - e / 1.3; ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x + q.vx * e * (1 - e * 0.25), q.y + q.vy * e + 60 * e * e, 2.2, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
 }
 function setVal(el, v) { if (el.value !== String(v)) el.value = v; }
 function refreshConsole() {
@@ -830,27 +1135,44 @@ const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)
 function frame(now) {
   requestAnimationFrame(frame);
   if (shopOpen) return;
+  botStep(now);
   resize(); ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const view = state || demo;
   let t = view.terrain, te = 0;
   if (anim) {
     if (anim.start == null) anim.start = now;
     te = (now - anim.start) / 1000; t = anim.terrain;
-    if (anim.out.heal > 0 && !anim.healed && te > 0.15) { anim.healed = true; anim.hp[anim.shot.by] += anim.out.heal; anim.floaters.push({ j: anim.shot.by, v: anim.out.heal, t: 0.15, heal: true }); refresh(); }
+    if (anim.out.heal > 0 && !anim.healed && te > 0.15) { anim.healed = true; sfx.heal(); anim.hp[anim.shot.by] += anim.out.heal; anim.floaters.push({ j: anim.shot.by, v: anim.out.heal, t: 0.15, heal: true }); refresh(); }
     while (anim.bi < anim.out.blasts.length && anim.out.blasts[anim.bi].t <= te) {
       const b = anim.out.blasts[anim.bi++]; carve(anim.terrain, b.x, b.y, b.r);
+      sfx.blast(b.r); if (b.hits.some(h => h.v > 0)) sfx.hit(); else if (b.hits.length) sfx.block();
       b.hits.forEach(h => { anim.hp[h.j] = Math.max(0, anim.hp[h.j] - h.v); anim.sh[h.j] = Math.max(0, anim.sh[h.j] - h.a); anim.floaters.push({ j: h.j, v: h.v, t: b.t }); });
       refresh();
     }
+    while (anim.splits.length && anim.splits[0] <= te) { anim.splits.shift(); sfx.split(); }
   }
   drawBack(view); drawGround(view, t);
   const act = activeSeat();
   for (let i = 0; i < 2; i++) {
     const p = view.players[i]; if (!p) { dispY[i] = null; continue; }
-    const x = anim && anim.shot.by === i ? anim.shot.x : !anim && act === i && aim[i].x != null ? aim[i].x : p.x;
+    const x = anim && anim.shot.by === i ? anim.shot.x : !anim && act === i && aim[i].x != null ? aim[i].x : botTurn && botTurn.shot && i === 1 ? botTurn.x : p.x;
     const ty = terrainY(t, x);
     dispY[i] = dispY[i] == null || Math.abs(ty - dispY[i]) > 220 ? ty : Math.abs(ty - dispY[i]) < 0.5 ? ty : dispY[i] + (ty - dispY[i]) * 0.22;
     drawTank(i, x, dispY[i], t, p.name, anim ? anim.hp[i] : p.hp, maxHp(p), anim ? anim.sh[i] : p.shield, state ? shown[i] : (i ? 135 : 45), !anim && state && state.status === 'playing' && state.turn === i, now);
+  }
+  const ts = mode === 'online' && seatOf(state) < 0 ? -1 : viewSeat(), tr = ts >= 0 ? traces[ts] : null;
+  if (tr && state && !anim && state.status === 'playing' && tr.gid === state.gid) {   // ghost of this gun's last shot, to range the next one from
+    ctx.save(); ctx.strokeStyle = SEAT_COL[ts]; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+    let ax = 0, ay = 1e9;
+    tr.projs.forEach((p, n) => {
+      ctx.globalAlpha = 0.55; ctx.setLineDash([5, 7]); ctx.beginPath();
+      for (let j = 0; j < p.pts.length; j += 2) { ctx.lineTo(p.pts[j], p.pts[j + 1]); if (!n && p.pts[j + 1] < ay) { ax = p.pts[j]; ay = p.pts[j + 1]; } }
+      ctx.stroke();
+      if (p.hit === 'ground' || p.hit === 'tank') { ctx.globalAlpha = 0.8; ctx.setLineDash([]); ctx.beginPath(); ctx.arc(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 5, 0, 7); ctx.stroke(); }
+    });
+    ctx.globalAlpha = 0.8; ctx.fillStyle = '#efe7d6'; ctx.font = '600 12px "Saira Semi Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('last shot ' + tr.angle + '° · ' + tr.power, clamp(ax, 60, W - 60), clamp(ay - 8, 14, H - 6));
+    ctx.restore();
   }
   if (act >= 0 && !WEAPONS[aim[act].weapon].heal) {   // short aim guide: the first moments of the real flight path
     const a = aim[act], w = WEAPONS[a.weapon], x0 = a.x == null ? state.players[act].x : a.x, y0 = terrainY(t, x0), r = a.angle * Math.PI / 180;
@@ -882,7 +1204,7 @@ function frame(now) {
       if (e < 0) continue; ctx.globalAlpha = 1 - e / 1.3; ctx.fillStyle = fl.heal ? '#b5e07a' : '#ffd0c0'; ctx.fillText(fl.heal ? '+' + fl.v : fl.v > 0 ? '−' + fl.v : 'blocked', x + 30, (dispY[fl.j] || 0) - 40 - e * 26); ctx.globalAlpha = 1;
     }
     if (te > anim.out.dur + 1) endAnim();
-  }
+  } else if (now < sparkEnd && champOf(state) >= 0) fireworks(now, champOf(state));
 }
 
 /* ---------- input ---------- */
@@ -902,10 +1224,14 @@ for (const k of WKEYS) $('w-' + k).addEventListener('click', () => setAim({ weap
 $('fire').addEventListener('click', fire);
 $('ovMain').addEventListener('click', () => ovMain && ovMain());
 $('ovAlt').addEventListener('click', () => ovAlt && ovAlt());
-$('practiceBtn').addEventListener('click', () => mode === 'local' ? leaveLocal() : startLocal());
+$('practiceBtn').addEventListener('click', () => mode === 'local' ? leaveLocal() : openSetup());
 $('resetBtn').addEventListener('click', resetTable);
 $('shopDone').addEventListener('click', shopDone);
-$('shopUndo').addEventListener('click', () => { if (cart) { cart = cartFor(cart.seat); renderShop(); } });
+$('shopUndo').addEventListener('click', () => { if (cart) { cart = cartFor(cart.seat); sfx.undo(); renderShop(); } });
+function showMute() { $('muteBtn').classList.toggle('off', sfx.muted); $('muteTxt').textContent = sfx.muted ? 'Sound off' : 'Sound on'; }
+function toggleMute() { sfx.unlock(); sfx.setMuted(!sfx.muted); showMute(); if (!sfx.muted) sfx.turn(); }
+$('muteBtn').addEventListener('click', toggleMute);
+for (const ev of ['pointerdown', 'pointerup', 'keydown', 'click']) addEventListener(ev, sfx.unlock, true);
 $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('ovMain').hidden) ovMain && ovMain(); });
 function dragAim(e) {
   const s = activeSeat(); if (s < 0) return;
@@ -918,8 +1244,10 @@ cv.addEventListener('pointerdown', e => { if (activeSeat() < 0) return; try { cv
 cv.addEventListener('pointermove', e => { if (e.buttons) dragAim(e); });
 addEventListener('keydown', e => {
   const tag = e.target && e.target.tagName; if (tag === 'INPUT' && e.target.type !== 'range' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'm') { toggleMute(); return; }
   const s = activeSeat(); if (s < 0 || shopOpen) return;
-  const big = e.shiftKey ? 5 : 1, k = e.key.toLowerCase();
+  const big = e.shiftKey ? 5 : 1;
   if (k === 'arrowleft') setAim({ angle: aim[s].angle + big });
   else if (k === 'arrowright') setAim({ angle: aim[s].angle - big });
   else if (k === 'arrowup') setAim({ power: aim[s].power + big });
@@ -954,12 +1282,13 @@ function start(saved) {
   try {
     if (typeof saved.nick === 'string') $('nick').value = saved.nick.slice(0, 14);
     if (Array.isArray(saved.aim)) saved.aim.slice(0, 2).forEach((a, i) => { if (a) { aim[i].angle = clamp(+a.angle || aim[i].angle, 0, 180); aim[i].power = clamp(+a.power || 60, 5, 100); } });
-    const l = norm(saved.local); if (l) { mode = 'local'; state = l; onState(); }
+    for (const id of ['opp', 'goal']) if (typeof saved[id] === 'string' && Array.from($(id).options).some(o => o.value === saved[id])) $(id).value = saved[id];
+    const l = norm(saved.local); if (l) { mode = 'local'; state = l; bot = clamp(saved.bot | 0, 0, 3); onState(); }
   } catch (_) {}
-  buildShop(); refresh(); requestAnimationFrame(frame); connect();
+  buildShop(); showMute(); refresh(); requestAnimationFrame(frame); connect();
 }
 const hot = window.claude && window.claude.hot;
-try { if (hot && hot.snapshot) hot.snapshot(() => ({ nick: $('nick').value, aim: aim.map(a => ({ angle: a.angle, power: a.power })), local: mode === 'local' && !anim ? state : null })); } catch (_) {}
+try { if (hot && hot.snapshot) hot.snapshot(() => ({ nick: $('nick').value, aim: aim.map(a => ({ angle: a.angle, power: a.power })), local: mode === 'local' && !anim ? state : null, bot, opp: $('opp').value, goal: $('goal').value })); } catch (_) {}
 if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
 })();
 </script>

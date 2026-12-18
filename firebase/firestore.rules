@@ -18,7 +18,7 @@ service cloud.firestore {
       }
       function validGame(d) {
         return d.keys().hasOnly(['v', 'gid', 'theme', 'terrain', 'spawn', 'status', 'players', 'turn',
-                                 'wind', 'seq', 'last', 'winner', 'wins', 'round', 'shop'])
+                                 'wind', 'seq', 'last', 'winner', 'wins', 'round', 'goal', 'shop'])
           && d.v == 1
           && d.gid is string && d.gid.size() <= 40
           && d.status in ['lobby', 'playing', 'over']

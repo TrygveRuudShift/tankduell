@@ -18,8 +18,8 @@ const firestoreConnect = readFileSync(new URL('connect.js', here), 'utf8').repla
 swap(/async function connect\(\) \{\n[\s\S]*?\n\}\n(?=function start\()/, firestoreConnect.trimEnd() + '\n', 'connect() function');
 
 // Wording that only makes sense inside Claude.
-swap("'Open this page signed in to Claude to take a seat. You can still play two-player on this device.'",
-     "'The game could not reach its server. Reload the page to try again. You can still play two-player on this device.'", 'offline message');
+swap("'Open this page signed in to Claude to take a seat. You can still play the computer or a friend on this device.'",
+     "'The game could not reach its server. Reload the page to try again. You can still play the computer or a friend on this device.'", 'offline message');
 swap("'You have a seat. Share this page with your friend and invite them by email as an Editor, so they can take the other seat. The game starts when they join.'",
      "'You have a seat. Send your friend the invite link at the top of the page. The game starts when they take the other seat.'", 'waiting message');
 swap('<meta name="claude:search" ', '<meta name="description" ', 'claude:search tag');
