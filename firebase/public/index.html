@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridge Duel tank game</title>
+<meta name="description" content="Ridge Duel is a two-player online tank artillery game. Two people each take a seat, then take turns setting angle and power to lob shells over hills at each other's tank, with wind, destructible terrain, and a shop between rounds where money earned from hits buys new shells, shields and upgrades. It is a dusk-coloured, cut-paper style take on the classic tanks, tank wars or scorched earth genre, with a practice mode on one device.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one dusk diorama (the field) framed by a gunner's console; stencil type like crate markings; amber is reserved for the active turn and the Fire button. */
+:root{
+  --ink:#0e1424; --panel:#172039; --panel-2:#212c4c; --line:#35426c;
+  --bone:#efe7d6; --muted:#9ba7c8; --amber:#f4b740; --p1:#ef6a3a; --p2:#43c6b8; --bad:#ff6b6b;
+  --font-display:"Saira Stencil One","Impact","Haettenschweiler",sans-serif;
+  --font-body:"Saira Semi Condensed","Arial Narrow","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ink);color:var(--bone);font-family:var(--font-body);font-size:16px;line-height:1.35}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+[hidden]{display:none!important}
+.app{max-width:1080px;margin:0 auto;padding:12px 16px 24px;display:flex;flex-direction:column;gap:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+claude-header,.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1080px;margin:0 auto;padding:14px 16px 0;--claude-color:#efe7d6;--claude-background:#172039}
+.top h1{font-family:var(--font-display);font-weight:400;font-size:30px;letter-spacing:.04em;margin:0;line-height:1;text-transform:uppercase}
+.top h1 em{font-style:normal;color:var(--amber)}
+.tag{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:3px 8px}
+.spacer{flex:1}
+</style>
+<claude-header class="top">
+  <h1>Ridge <em>Duel</em></h1>
+  <span class="tag" id="modeTag">Online table</span>
+  <span class="spacer"></span>
+</claude-header>
+
+<main class="app">
+
+<style>
+.hud{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch}
+.pcard{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;min-width:0;border-left:5px solid var(--c)}
+.pcard.p1{--c:var(--p1)} .pcard.p2{--c:var(--p2)}
+.pcard.turn{box-shadow:0 0 0 2px var(--amber)}
+.pname{font-weight:700;font-size:18px;overflow-wrap:anywhere}
+.pwins{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.hpbar{grid-column:1/-1;height:8px;border-radius:2px;background:#0a0f1c;overflow:hidden}
+.hpbar i{display:block;height:100%;width:100%;background:var(--c);transition:width .3s}
+.hpnum{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
+.pmoney{font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;color:var(--amber);text-align:right}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 6px;min-width:150px;text-align:center}
+.status{font-family:var(--font-display);font-size:19px;letter-spacing:.05em;text-transform:uppercase;text-wrap:balance}
+.status.mine{color:var(--amber)}
+.wind{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wind b{color:var(--bone);min-width:1.4em;text-align:left}
+.wind svg{display:block;transition:transform .2s}
+@media (max-width:620px){.hud{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:1;flex-direction:row;gap:14px;flex-wrap:wrap}}
+</style>
+<section class="hud" aria-label="Scoreboard">
+  <div class="pcard p1" id="card0">
+    <span class="pname" id="name0">Player 1</span><span class="pwins" id="wins0">0 wins</span>
+    <div class="hpbar"><i id="hpbar0"></i></div><span class="hpnum" id="hp0">100 HP</span><span class="pmoney" id="money0"></span>
+  </div>
+  <div class="mid">
+    <div class="status" id="status" aria-live="polite">Reaching the table</div>
+    <div class="wind" title="Wind pushes shells sideways">
+      <span>Wind</span>
+      <svg id="windArrow" width="46" height="12" viewBox="0 0 46 12" aria-hidden="true"><path d="M1 6h36M30 1l8 5-8 5" fill="none" stroke="#efe7d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b id="windVal">0</b>
+    </div>
+  </div>
+  <div class="pcard p2" id="card1">
+    <span class="pname" id="name1">Player 2</span><span class="pwins" id="wins1">0 wins</span>
+    <div class="hpbar"><i id="hpbar1"></i></div><span class="hpnum" id="hp1">100 HP</span><span class="pmoney" id="money1"></span>
+  </div>
+</section>
+
+<style>
+.stage{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#182348}
+#cv{display:block;width:100%;aspect-ratio:2/1;touch-action:none}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(10,14,28,.55)}
+.card{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--amber);border-radius:6px;padding:18px 20px;width:min(430px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.card h2{font-family:var(--font-display);font-weight:400;font-size:24px;letter-spacing:.04em;text-transform:uppercase;margin:0;text-wrap:balance}
+.card p{margin:0;color:var(--muted);max-width:46ch}
+.fields{display:flex;gap:10px;flex-wrap:wrap}
+.fields label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);flex:1 1 150px}
+.fields input,.fields select{background:#0a0f1c;border:1px solid var(--line);border-radius:4px;padding:8px 10px;font-size:16px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--bone);width:100%}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.primary{background:var(--amber);color:#1a1405;border:0;border-radius:4px;padding:10px 18px;font-weight:700;font-size:16px;letter-spacing:.04em;text-transform:uppercase}
+.primary:disabled{opacity:.5}
+.ghost{background:transparent;border:1px solid var(--line);border-radius:4px;padding:9px 14px;font-weight:600;color:var(--bone)}
+.ghost:hover{border-color:var(--muted)}
+.toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:#0a0f1c;border:1px solid var(--bad);border-radius:4px;padding:8px 12px;font-size:14px;display:flex;gap:10px;align-items:center;max-width:calc(100% - 20px)}
+.toast button{background:var(--bone);color:#111;border:0;border-radius:3px;padding:4px 10px;font-weight:700}
+@media (max-width:620px){.card{padding:12px 14px;gap:8px}.card h2{font-size:19px}.card p{font-size:14px}}
+</style>
+<section class="stage" id="stage">
+  <canvas id="cv" aria-label="Battlefield. Two tanks on hilly ground."></canvas>
+  <div class="overlay" id="ov">
+    <div class="card">
+      <h2 id="ovTitle">Reaching the table</h2>
+      <p id="ovText">Looking for a game in progress.</p>
+      <div class="fields" id="ovFields" hidden>
+        <label for="nick" id="nickWrap">Your name<input id="nick" maxlength="14" autocomplete="off" placeholder="Player"></label>
+        <label for="theme" id="themeWrap">Terrain<select id="theme">
+          <option value="random">Surprise me</option>
+          <option value="meadow">Meadow hills</option>
+          <option value="canyon">Red canyon</option>
+          <option value="peak">Snow peak</option>
+          <option value="steps">Terraces</option>
+        </select></label>
+      </div>
+      <div class="btns">
+        <button class="primary" id="ovMain" hidden></button>
+        <button class="ghost" id="ovAlt" hidden></button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="alert" hidden><span id="toastText"></span><button id="toastBtn" hidden>Retry</button></div>
+</section>
+
+<style>
+.shop{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--amber);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.shophead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.shophead h2{font-family:var(--font-display);font-weight:400;font-size:26px;letter-spacing:.04em;text-transform:uppercase;margin:0}
+.cash{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;align-items:baseline;gap:10px}
+.cash b{font-family:var(--font-display);font-weight:400;font-size:28px;letter-spacing:.03em;color:var(--amber);font-variant-numeric:tabular-nums}
+.shopcols{display:grid;grid-template-columns:1fr 1fr;gap:14px 22px}
+.shopcol{display:flex;flex-direction:column;gap:5px;min-width:0}
+.shead,.srow{display:grid;grid-template-columns:24px minmax(0,1fr) 58px 34px 44px;gap:8px;align-items:center}
+.shead{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:0 11px}
+.shead span:nth-child(n+3),.srow>span:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.srow{background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:7px 10px;text-align:left}
+.srow:hover:not(:disabled){border-color:var(--amber);background:#2a3558}
+.srow:disabled{opacity:.42}
+.srow svg{color:var(--amber);display:block}
+.sname{display:flex;flex-direction:column;min-width:0}
+.sname b{font-weight:600;font-size:16px}
+.sname small{font-size:12.5px;color:var(--muted);line-height:1.25}
+.sprice{font-weight:600}
+.spack{color:var(--muted)}
+.sown{font-weight:700}
+.shopfoot{display:flex;gap:10px 16px;align-items:flex-end;flex-wrap:wrap}
+.shopfoot .fields{flex:0 1 220px}
+.shopfoot p{margin:0;color:var(--muted);font-size:14px;flex:1 1 200px}
+@media (max-width:760px){.shopcols{grid-template-columns:1fr}}
+</style>
+<section class="shop" id="shop" hidden aria-label="Shop">
+  <div class="shophead"><h2 id="shopTitle">Shop</h2><div class="cash"><span>Your funds</span><b id="shopMoney">$0</b></div></div>
+  <div class="shopcols">
+    <div class="shopcol" id="shopA"><div class="shead"><span></span><span>Shells</span><span>Price</span><span>Pack</span><span>Owned</span></div></div>
+    <div class="shopcol" id="shopB"><div class="shead"><span></span><span>Gear and upgrades</span><span>Price</span><span>Pack</span><span>Owned</span></div></div>
+  </div>
+  <div class="shopfoot">
+    <div class="fields"><label for="shopTheme">Next terrain<select id="shopTheme">
+      <option value="random">Surprise me</option>
+      <option value="meadow">Meadow hills</option>
+      <option value="canyon">Red canyon</option>
+      <option value="peak">Snow peak</option>
+      <option value="steps">Terraces</option>
+    </select></label></div>
+    <p id="shopNote"></p>
+    <div class="btns"><button class="ghost" id="shopUndo">Undo purchases</button><button class="primary" id="shopDone">Ready for next round</button></div>
+  </div>
+</section>
+
+<style>
+.console{display:grid;grid-template-columns:1.2fr 1.2fr 1.5fr auto;gap:12px 22px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px}
+.console.off{opacity:.55}
+.ctl{display:flex;flex-direction:column;gap:6px;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.lbl output,.lbl b{color:var(--bone);font-size:15px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:6px}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--amber);height:28px}
+.nudge{width:32px;height:32px;flex:none;border-radius:4px;border:1px solid var(--line);background:var(--panel-2);font-weight:700;font-size:17px;line-height:1}
+.nudge:hover:not(:disabled){border-color:var(--amber)}
+.wrow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.wbtn{border:1px solid var(--line);background:var(--panel-2);border-radius:4px;padding:4px 2px;line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:1px;font-weight:600;font-size:14px;min-width:0}
+.wbtn small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wbtn[aria-checked=true]{border-color:var(--amber);background:#3a2f14}
+.wbtn:disabled{opacity:.4}
+.hint{font-size:13px;color:var(--muted);min-height:1.35em}
+.fuel{flex:1;height:8px;background:#0a0f1c;border-radius:2px;overflow:hidden}
+.fuel i{display:block;height:100%;width:100%;background:var(--muted)}
+.firecol{display:flex;flex-direction:column;gap:6px;justify-content:space-between;min-width:150px}
+.fire{flex:1;min-height:52px;background:var(--amber);color:#1a1405;border:0;border-radius:4px;font-family:var(--font-display);font-size:26px;letter-spacing:.08em;text-transform:uppercase}
+.fire:disabled{background:var(--panel-2);color:var(--muted)}
+.fire:not(:disabled):hover{filter:brightness(1.08)}
+@media (max-width:860px){.console{grid-template-columns:1fr 1fr}.firecol{flex-direction:row;grid-column:1/-1;align-items:stretch}.firecol .ctl{flex:1}}
+@media (max-width:480px){.console{grid-template-columns:1fr}.firecol{flex-direction:column}}
+</style>
+<section class="console off" id="console" aria-label="Gun controls">
+  <div class="ctl">
+    <label class="lbl" for="angle">Angle <output id="angleOut" for="angle">45°</output></label>
+    <div class="row">
+      <button class="nudge" id="angDn" aria-label="Angle down 1 degree">−</button>
+      <input type="range" id="angle" min="0" max="180" step="1" value="45">
+      <button class="nudge" id="angUp" aria-label="Angle up 1 degree">+</button>
+    </div>
+  </div>
+  <div class="ctl">
+    <label class="lbl" for="power">Power <output id="powerOut" for="power">60</output></label>
+    <div class="row">
+      <button class="nudge" id="powDn" aria-label="Power down 1">−</button>
+      <input type="range" id="power" min="5" max="100" step="1" value="60">
+      <button class="nudge" id="powUp" aria-label="Power up 1">+</button>
+    </div>
+  </div>
+  <div class="ctl">
+    <span class="lbl" id="wlbl">Shell type</span>
+    <div class="wrow" role="radiogroup" aria-labelledby="wlbl">
+      <button class="wbtn" role="radio" id="w-shell" data-w="shell" aria-checked="true">Shell<small>no limit</small></button>
+      <button class="wbtn" role="radio" id="w-heavy" data-w="heavy" aria-checked="false">Mortar<small>1 left</small></button>
+      <button class="wbtn" role="radio" id="w-triple" data-w="triple" aria-checked="false">Scatter<small>2 left</small></button>
+      <button class="wbtn" role="radio" id="w-sniper" data-w="sniper" aria-checked="false">Dart<small>1 left</small></button>
+      <button class="wbtn" role="radio" id="w-roller" data-w="roller" aria-checked="false">Roller<small>0 left</small></button>
+      <button class="wbtn" role="radio" id="w-rain" data-w="rain" aria-checked="false">Cluster<small>0 left</small></button>
+      <button class="wbtn" role="radio" id="w-breaker" data-w="breaker" aria-checked="false">Breaker<small>0 left</small></button>
+      <button class="wbtn" role="radio" id="w-repair" data-w="repair" aria-checked="false">Repair<small>0 left</small></button>
+    </div>
+    <span class="hint" id="whint">Standard round. Never runs out.</span>
+  </div>
+  <div class="firecol">
+    <div class="ctl">
+      <span class="lbl">Drive <b id="fuelOut">60 m</b></span>
+      <div class="row">
+        <button class="nudge" id="mvL" aria-label="Drive left">◀</button>
+        <div class="fuel"><i id="fuelBar"></i></div>
+        <button class="nudge" id="mvR" aria-label="Drive right">▶</button>
+      </div>
+    </div>
+    <button class="fire" id="fire" disabled>Fire</button>
+  </div>
+</section>
+
+<style>
+.foot{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px}
+.foot p{margin:0;max-width:65ch}
+.foot kbd{font:inherit;font-weight:600;color:var(--bone);border:1px solid var(--line);border-radius:3px;padding:0 5px}
+.foot .btns{gap:8px}
+.foot .ghost{padding:6px 12px;font-size:14px}
+</style>
+<footer class="foot">
+  <p>Drag on the field to aim, or use <kbd>←</kbd> <kbd>→</kbd> angle, <kbd>↑</kbd> <kbd>↓</kbd> power, <kbd>A</kbd> <kbd>D</kbd> drive, <kbd>1</kbd>–<kbd>8</kbd> shell type, <kbd>Space</kbd> fire.</p>
+  <div class="btns">
+    <button class="ghost" id="practiceBtn">Practice on this device</button>
+    <button class="ghost" id="resetBtn" hidden>Clear the table</button>
+  </div>
+</footer>
+
+</main>
+
+<script>
+(() => {
+'use strict';
+/* ---------- constants ---------- */
+const W = 1000, H = 500, STEP = 4, N = W / STEP + 1;
+const G = 400, VK = 7.4, WINDK = 6, DT = 1 / 120, FUEL = 60, DOC = 'tables/main';
+const WEAPONS = {
+  shell:   { label: 'Shell',   r: 30, dmg: 34, n: 1, spread: 0, wind: 1, hint: 'Standard round. Never runs out.' },
+  heavy:   { label: 'Mortar',  r: 54, dmg: 56, n: 1, spread: 0, wind: 1, hint: 'Wide blast and a deep crater.' },
+  triple:  { label: 'Scatter', r: 22, dmg: 20, n: 3, spread: 5, wind: 1, hint: 'Three small rounds in a fan.' },
+  sniper:  { label: 'Dart',    r: 13, dmg: 48, n: 1, spread: 0, wind: 0, hint: 'Small and hard-hitting. Ignores wind.' },
+  roller:  { label: 'Roller',  r: 34, dmg: 44, n: 1, spread: 0, wind: 1, roll: true, hint: 'Lands, then rolls downhill until it meets a tank or stops.' },
+  rain:    { label: 'Cluster', r: 22, dmg: 14, n: 1, spread: 0, wind: 1, split: 5, hint: 'Splits into five bomblets at the top of its arc.' },
+  breaker: { label: 'Breaker', r: 85, dmg: 80, n: 1, spread: 0, wind: 1, hint: 'Huge blast. Keep your distance.' },
+  repair:  { label: 'Repair',  heal: 35, hint: 'Uses your turn to restore 35 HP.' },
+};
+const WKEYS = Object.keys(WEAPONS);
+const GEAR = {
+  shield:  { label: 'Shield', hint: 'Absorbs the first 40 damage next round. Fits itself.' },
+  chute:   { label: 'Parachutes', hint: 'Each one cancels the damage from one fall.' },
+  engine:  { label: 'Engine upgrade', hint: 'Drive 30 m further every turn.' },
+  armor:   { label: 'Armor upgrade', hint: 'Take 10% less blast damage.' },
+  plating: { label: 'Hull upgrade', hint: 'Start every round with 20 more HP.' },
+};
+/* key, kind (inv = stock you use up, up = permanent upgrade, max 3), price, pack size */
+const SHOP = [['heavy', 'inv', 1500, 2], ['triple', 'inv', 1200, 3], ['sniper', 'inv', 1500, 2], ['roller', 'inv', 2000, 2], ['rain', 'inv', 2500, 1], ['breaker', 'inv', 5000, 1],
+  ['repair', 'inv', 1500, 1], ['shield', 'inv', 2500, 1], ['chute', 'inv', 800, 3], ['engine', 'up', 2000, 1], ['armor', 'up', 3000, 1], ['plating', 'up', 3500, 1]];
+const INV_KEYS = ['heavy', 'triple', 'sniper', 'roller', 'rain', 'breaker', 'repair', 'shield', 'chute'];
+const START_INV = { heavy: 1, triple: 2, sniper: 1, roller: 0, rain: 0, breaker: 0, repair: 0, shield: 0, chute: 0 };
+const PAY = 30, WIN_BONUS = 2000, STIPEND = 1500;   // money per point of damage dealt, for winning, and for finishing a round
+const THEMES = {
+  meadow: { shape: 'hills',  sky: ['#182348', '#6a4f86', '#f3a56f'], sun: ['#ffd89a', 770, 150], far: ['#3b3f73', '#2b3360'], ground: ['#4a8a52', '#35693f', '#27503a'], cap: '#b5e07a' },
+  canyon: { shape: 'canyon', sky: ['#2a1d47', '#a2506b', '#ffb36b'], sun: ['#ffe2a8', 240, 170], far: ['#6b3a5c', '#532d52'], ground: ['#c46a3c', '#9a4a31', '#73352b'], cap: '#f6c07a' },
+  peak:   { shape: 'peak',   sky: ['#101c3c', '#34518a', '#b9c8e8'], sun: ['#f2f5ff', 700, 100], far: ['#2a3b6b', '#223059'], ground: ['#8fa3c8', '#6a7fa8', '#4c5f88'], cap: '#ffffff' },
+  steps:  { shape: 'steps',  sky: ['#12263a', '#2f6a73', '#f0d48a'], sun: ['#fff0b8', 500, 190], far: ['#2a4f5e', '#20404f'], ground: ['#b89a4a', '#8f7438', '#6a552d'], cap: '#ecd98a' },
+};
+const SEAT_COL = ['#ef6a3a', '#43c6b8'];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const clone = o => JSON.parse(JSON.stringify(o));
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- pure game logic ---------- */
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function genTerrain(themeKey, gid) {
+  const r = rng(hashStr(gid)), shape = THEMES[themeKey].shape, TAU = Math.PI * 2;
+  const ph = [r() * TAU, r() * TAU, r() * TAU, r() * TAU], off = (r() - 0.5) * 120;
+  let t = new Array(N);
+  for (let i = 0; i < N; i++) {
+    const x = i * STEP, u = x / W;
+    const noise = 22 * Math.sin(u * TAU * 1.5 + ph[0]) + 12 * Math.sin(u * TAU * 3.7 + ph[1]) + 6 * Math.sin(u * TAU * 8.3 + ph[2]);
+    let y;
+    if (shape === 'peak') y = 395 - 215 * Math.exp(-(((x - 500 - off) / 150) ** 2)) + noise * 0.7;
+    else if (shape === 'canyon') y = 265 + 160 * Math.exp(-(((x - 500 - off) / 190) ** 2)) + noise * 0.6;
+    else if (shape === 'steps') y = Math.round((330 + noise * 2.2 + 40 * Math.sin(u * TAU * 0.8 + ph[3])) / 36) * 36;
+    else y = 330 + noise * 1.6 + 34 * Math.sin(u * TAU * 0.8 + ph[3]);
+    t[i] = y;
+  }
+  if (shape === 'steps') for (let p = 0; p < 2; p++) t = t.map((v, i) => (t[Math.max(0, i - 1)] + v + t[Math.min(N - 1, i + 1)]) / 3);
+  const spawn = [Math.round((80 + r() * 90) / STEP) * STEP, W - Math.round((80 + r() * 90) / STEP) * STEP];
+  for (const sx of spawn) {
+    const c = sx / STEP; let sum = 0;
+    for (let i = c - 5; i <= c + 5; i++) sum += t[i];
+    for (let i = c - 5; i <= c + 5; i++) t[i] = sum / 11;
+  }
+  return { terrain: t.map(v => Math.round(clamp(v, 110, 455))), spawn };
+}
+function terrainY(t, x) { const f = clamp(x, 0, W) / STEP, i = Math.min(N - 2, Math.floor(f)), k = f - i; return t[i] * (1 - k) + t[i + 1] * k; }
+function carve(t, cx, cy, r) {
+  const a = Math.max(0, Math.ceil((cx - r) / STEP)), b = Math.min(N - 1, Math.floor((cx + r) / STEP));
+  for (let i = a; i <= b; i++) {
+    const dx = i * STEP - cx, s = Math.sqrt(Math.max(0, r * r - dx * dx)), top = cy - s, bot = cy + s, y = t[i];
+    if (y < top) t[i] = Math.round(Math.min(H - 14, y + 2 * s));
+    else if (y < bot) t[i] = Math.round(Math.min(H - 14, bot));
+  }
+}
+const maxHp = p => 100 + 20 * p.up.plating;
+const fuelOf = p => FUEL + 30 * p.up.engine;
+const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
+function nearTank(tanks, x, y, rad, skip) { for (let j = 0; j < 2; j++) { const q = tanks[j]; if (j !== skip && q.hp > 0 && Math.hypot(x - q.x, y - (q.y - 8)) < rad) return true; } return false; }
+/* One round's flight (then roll, for a Roller) over the pre-shot ground. Times are seconds since the shot. */
+function fly(t, tanks, by, w, wind, px, py, vx, vy, t0, canSplit) {
+  const pts = [px, py]; let end = null;
+  for (let step = 1; step <= 14 / DT; step++) {
+    vx += wind * WINDK * w.wind * DT; vy += G * DT; px += vx * DT; py += vy * DT;
+    const time = t0 + step * DT;
+    if (px < -60 || px > W + 60 || py > H + 40) { end = { t: time, x: px, y: py, hit: 'out' }; break; }
+    if (nearTank(tanks, px, py, 13, step * DT > 0.15 ? -1 : by)) { end = { t: time, x: px, y: py, hit: 'tank' }; break; }
+    if (px >= 0 && px <= W && py >= terrainY(t, px)) { end = { t: time, x: px, y: py, hit: 'ground' }; break; }
+    if (canSplit && vy >= 0 && step * DT > 0.25) { end = { t: time, x: px, y: py, hit: 'split', vx, vy }; break; }
+    if (step % 2 === 0) pts.push(px, py);
+  }
+  if (!end) end = { t: t0 + 14, x: px, y: py, hit: 'out' };
+  if (w.roll && end.hit === 'ground') {
+    let x = end.x, v = clamp(vx * 0.35, -240, 240), time = end.t;
+    for (let rs = 1; rs <= 4 / DT; rs++) {
+      const sl = (terrainY(t, x + 2) - terrainY(t, x - 2)) / 4, c = 1 / Math.sqrt(1 + sl * sl);
+      v += G * 0.9 * sl * c * DT; v *= 1 - 0.5 * DT; x += v * c * DT; time = end.t + rs * DT;
+      const y = terrainY(t, x) - 4;
+      if (x < 4 || x > W - 4 || nearTank(tanks, x, y, 18, rs * DT > 0.3 ? -1 : by) || (rs * DT > 0.5 && Math.abs(v) < 10)) break;
+      if (rs % 2 === 0) pts.push(x, y);
+    }
+    x = clamp(x, 0, W); end = { t: time, x, y: terrainY(t, x), hit: 'ground' };
+  }
+  pts.push(end.x, end.y);
+  return { pts, t0, end };
+}
+/* Fly every round of a shot, then apply blasts in time order. Armor, shields and parachutes are settled here. */
+function simulate(pre, shot) {
+  const t = pre.terrain.slice(), w = WEAPONS[shot.weapon];
+  const tanks = pre.players.map((p, i) => ({ x: i === shot.by ? shot.x : p.x, hp: p.hp, sh: p.shield, armor: p.up.armor, chute: p.inv.chute }));
+  tanks.forEach(k => { k.y = terrainY(t, k.x); });
+  const y0 = tanks.map(k => k.y), s = tanks[shot.by], projs = [], blasts = [];
+  const out = { projs, blasts, terrain: t, dmg: [0, 0], absorbed: [0, 0], fall: [0, 0], chute: [0, 0], heal: 0, earn: 0, dur: 0.5 };
+  if (w.heal) { out.heal = Math.max(0, Math.min(w.heal, maxHp(pre.players[shot.by]) - s.hp)); return out; }
+  for (let k = 0; k < w.n; k++) {
+    const a = (shot.angle + (k - (w.n - 1) / 2) * w.spread) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    const p = fly(t, tanks, shot.by, w, shot.wind, s.x + c * 20, s.y - 14 - sn * 20, c * shot.power * VK, -sn * shot.power * VK, 0, !!w.split);
+    projs.push(p);
+    if (p.end.hit === 'split') for (let i = 0; i < w.split; i++) projs.push(fly(t, tanks, -1, w, shot.wind, p.end.x, p.end.y, p.end.vx + (i - (w.split - 1) / 2) * 28, p.end.vy, p.end.t, false));
+  }
+  projs.filter(p => p.end.hit === 'ground' || p.end.hit === 'tank').sort((a, b) => a.end.t - b.end.t).forEach(p => {
+    const e = p.end, hits = [], reach = w.r + 12;
+    tanks.forEach((q, j) => {
+      const d = Math.hypot(e.x - q.x, e.y - (q.y - 8));
+      if (q.hp <= 0 || d >= reach) return;
+      const raw = Math.round(w.dmg * clamp(1 - (d - 10) / (reach - 10), 0, 1)); if (raw <= 0) return;
+      let v = Math.max(1, Math.round(raw * (1 - 0.1 * q.armor)));
+      const a = Math.min(q.sh, v); q.sh -= a; v = Math.min(v - a, q.hp); q.hp -= v;
+      out.dmg[j] += v; out.absorbed[j] += a; if (j !== shot.by) out.earn += (v + a) * PAY;
+      hits.push({ j, v, a });
+    });
+    carve(t, e.x, e.y, w.r);
+    tanks.forEach(q => { q.y = terrainY(t, q.x); });
+    blasts.push({ t: e.t, x: e.x, y: e.y, r: w.r, hits });
+  });
+  tanks.forEach((q, j) => {
+    const drop = q.y - y0[j]; let f = drop > 24 ? Math.round((drop - 24) * 0.35) : 0;
+    if (f > 0 && q.hp > 0) { if (q.chute > 0) { out.chute[j] = 1; f = 0; } else f = Math.min(f, q.hp); } else f = 0;
+    out.fall[j] = f;
+  });
+  out.dur = Math.max(0.5, ...projs.map(p => p.end.t));
+  return out;
+}
+/* Only the player who fired builds the next table state. */
+function advance(pre, shot, out) {
+  const next = clone(pre);
+  next.terrain = out.terrain; next.seq = shot.seq; next.last = shot;
+  next.players.forEach((p, j) => { p.hp = Math.max(0, p.hp - out.dmg[j] - out.fall[j]); p.shield = Math.max(0, p.shield - out.absorbed[j]); p.inv.chute = Math.max(0, p.inv.chute - out.chute[j]); });
+  const me = next.players[shot.by]; me.x = shot.x; me.hp = Math.min(maxHp(me), me.hp + out.heal);
+  if (shot.weapon !== 'shell') me.inv[shot.weapon] = Math.max(0, (me.inv[shot.weapon] | 0) - 1);
+  me.money += out.earn; me.earned += out.earn;
+  const dead = next.players.map(p => p.hp <= 0);
+  if (dead[0] || dead[1]) {
+    next.status = 'over'; next.winner = dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0; next.shop = {};
+    if (next.winner >= 0) next.wins[next.winner]++;
+    next.players.forEach((p, j) => { const b = STIPEND + (j === next.winner ? WIN_BONUS : 0); p.money += b; p.earned += b; });
+  } else { next.turn = 1 - shot.by; next.wind = Math.round((Math.random() * 2 - 1) * 10); }
+  return next;
+}
+/* A player as they start a round: stock and upgrades carry over, a bought shield fits itself. */
+function freshPlayer(p, x) {
+  const inv = Object.assign({}, START_INV, p.inv), up = Object.assign({ engine: 0, armor: 0, plating: 0 }, p.up);
+  let shield = 0; if (inv.shield > 0) { inv.shield--; shield = 40; }
+  return { uid: p.uid, name: p.name, x, hp: 100 + 20 * up.plating, shield, money: p.money | 0, earned: 0, inv, up };
+}
+const newGid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+function pickTheme(v) { return THEMES[v] ? v : Object.keys(THEMES)[Math.floor(Math.random() * 4)]; }
+function newRound(themeChoice, players, wins, round) {
+  const gid = newGid(), theme = pickTheme(themeChoice), g = genTerrain(theme, gid);
+  return {
+    v: 1, gid, theme, terrain: g.terrain, spawn: g.spawn, status: players[0] && players[1] ? 'playing' : 'lobby',
+    players: players.map((p, i) => p ? freshPlayer(p, g.spawn[i]) : null),
+    turn: round % 2, wind: Math.round((Math.random() * 2 - 1) * 8), seq: 0, last: null, winner: null, wins: wins.slice(), round, shop: {},
+  };
+}
+/* Shared data comes from other people: rebuild it field by field before use. */
+function norm(d) {
+  if (!d || d.v !== 1 || !Array.isArray(d.players) || d.players.length !== 2 || !Array.isArray(d.terrain) || d.terrain.length !== N) return null;
+  const int = (v, a, b) => clamp(Math.round(+v || 0), a, b);
+  const o = {
+    v: 1, gid: String(d.gid || '').slice(0, 40), theme: THEMES[d.theme] ? d.theme : 'meadow',
+    terrain: d.terrain.map(v => int(v, 0, H)), spawn: [int(d.spawn && d.spawn[0], 20, W - 20), int(d.spawn && d.spawn[1], 20, W - 20)],
+    status: ['lobby', 'playing', 'over'].includes(d.status) ? d.status : 'lobby',
+    players: d.players.map((p, i) => {
+      if (!p || typeof p !== 'object') return null;
+      const src = p.inv || p.ammo || {}, up = p.up || {}, inv = {};
+      for (const k of INV_KEYS) inv[k] = int(src[k], 0, 99);
+      return { uid: String(p.uid || ''), name: String(p.name || 'Player ' + (i + 1)).slice(0, 14), x: clamp(+p.x || 0, 16, W - 16), hp: int(p.hp, 0, 160), shield: int(p.shield, 0, 40),
+        money: int(p.money, 0, 1e7), earned: int(p.earned, 0, 1e7), inv, up: { engine: int(up.engine, 0, 3), armor: int(up.armor, 0, 3), plating: int(up.plating, 0, 3) } };
+    }),
+    turn: d.turn === 1 ? 1 : 0, wind: int(d.wind, -10, 10), seq: int(d.seq, 0, 1e6), last: null,
+    winner: [0, 1, -1].includes(d.winner) ? d.winner : null, wins: [int(d.wins && d.wins[0], 0, 999), int(d.wins && d.wins[1], 0, 999)], round: int(d.round, 0, 1e6),
+  };
+  o.shop = {};
+  for (const k of ['s0', 's1']) {
+    const q = d.shop && typeof d.shop === 'object' ? d.shop[k] : null;
+    if (!q || typeof q !== 'object' || !q.ready) continue;
+    const inv = {}, up = q.up || {}; for (const key of INV_KEYS) inv[key] = int(q.inv && q.inv[key], 0, 99);
+    o.shop[k] = { ready: true, money: int(q.money, 0, 1e7), inv, up: { engine: int(up.engine, 0, 3), armor: int(up.armor, 0, 3), plating: int(up.plating, 0, 3) }, theme: THEMES[q.theme] ? q.theme : 'random' };
+  }
+  const l = d.last;
+  if (l && typeof l === 'object' && WEAPONS[l.weapon]) o.last = { seq: int(l.seq, 0, 1e6), by: l.by === 1 ? 1 : 0, x: clamp(+l.x || 0, 16, W - 16), angle: clamp(+l.angle || 0, 0, 180), power: clamp(+l.power || 0, 5, 100), weapon: l.weapon, wind: int(l.wind, -10, 10) };
+  if (!o.players[0] && !o.players[1]) return null;
+  if (o.status !== 'lobby' && (!o.players[0] || !o.players[1])) o.status = 'lobby';
+  return o;
+}
+
+/* ---------- app state ---------- */
+let db = null, user = null, ref = null, myId = null, canWrite = null;
+let mode = 'online';                       // 'online' | 'local'
+let net = 'connecting';                    // 'connecting' | 'ready' | 'off' | 'lost'
+let slow = false, remoteDoc = null, remoteFresh = false;
+let state = null, anim = null, unsaved = null, busy = false;
+let shopOpen = false, cart = null, localShopper = 0, sentReady = '', startKey = '', fallbackKey = '';
+const aim = [{ angle: 45, power: 60, weapon: 'shell', x: null }, { angle: 135, power: 60, weapon: 'shell', x: null }];
+const shown = [45, 135];
+let aimKey = '';
+const demo = (() => { const g = genTerrain('meadow', 'ridge-duel-demo'); return { theme: 'meadow', gid: 'demo', terrain: g.terrain, players: [freshPlayer({ uid: '', name: 'Player 1' }, g.spawn[0]), freshPlayer({ uid: '', name: 'Player 2' }, g.spawn[1])] }; })();
+
+const seatOf = d => d && myId ? d.players.findIndex(p => p && p.uid === myId) : -1;
+function activeSeat() {
+  if (!state || state.status !== 'playing' || anim || busy) return -1;
+  if (mode === 'local') return state.turn;
+  return seatOf(state) === state.turn && net === 'ready' ? state.turn : -1;
+}
+const viewSeat = () => { const a = activeSeat(); if (a >= 0) return a; const s = mode === 'local' ? (state ? state.turn : 0) : seatOf(state); return s >= 0 ? s : 0; };
+
+function onState() {
+  if (!state) return;
+  const key = state.gid + ':' + state.seq;
+  if (key !== aimKey) {
+    if (!aimKey.startsWith(state.gid + ':')) { aim[0].angle = 45; aim[1].angle = 135; aim[0].power = aim[1].power = 60; aim[0].weapon = aim[1].weapon = 'shell'; shown[0] = 45; shown[1] = 135; }
+    aimKey = key;
+    state.players.forEach((p, i) => { if (p) { aim[i].x = p.x; if (aim[i].weapon !== 'shell' && !(p.inv[aim[i].weapon] > 0)) aim[i].weapon = 'shell'; } });
+  }
+}
+function startAnim(pre, shot, out, final) {
+  anim = { gid: pre.gid, seq: shot.seq, pre, shot, out, final, start: null, terrain: pre.terrain.slice(), bi: 0, hp: pre.players.map(p => p.hp), sh: pre.players.map(p => p.shield), healed: false, floaters: [] };
+  shown[shot.by] = shot.angle;
+}
+function endAnim() { state = anim.final; anim = null; onState(); refresh(); }
+
+function applyRemote() {
+  const doc = remoteDoc;
+  if (anim) {
+    if (doc && doc.gid === anim.gid && doc.seq < anim.seq) return;   // an older echo
+    anim.final = doc;
+    if (!doc || doc.gid !== anim.gid) { state = doc; anim = null; onState(); }
+    refresh(); return;
+  }
+  if (doc && state && doc.gid === state.gid && doc.seq === state.seq + 1 && doc.last && doc.last.seq === doc.seq && state.status === 'playing' && state.players[0] && state.players[1]) {
+    startAnim(state, doc.last, simulate(state, doc.last), doc);
+    refresh(); return;
+  }
+  if (doc && state && doc.gid === state.gid && doc.seq < state.seq) return;   // our own newer shot is still saving
+  state = doc; onState(); refresh(); maybeStartRound();
+}
+
+/* ---------- saving ---------- */
+let wq = Promise.resolve();
+function write(doc) {
+  const body = clone(doc);
+  wq = wq.catch(() => {}).then(async () => {
+    try { await ref.set(body); }
+    catch (e) { if (e && e.code === 'unavailable') { await sleep(500 + Math.random() * 700); await ref.set(body); } else throw e; }
+  });
+  return wq;
+}
+function writeFailed(e, doc) {
+  if (e && e.code === 'invalid_argument') { canWrite = false; toast('This account can watch but not play. Ask the owner to invite you as an Editor.'); }
+  else if (doc) { unsaved = doc; toast('Your move did not reach the table.', () => { const d = unsaved; unsaved = null; hideToast(); write(d).catch(err => writeFailed(err, d)); }); }
+  else toast('That did not save. Check your connection and try again.');
+  refresh();
+}
+let toastTimer = 0;
+function toast(msg, retry) {
+  $('toastText').textContent = msg; $('toastBtn').hidden = !retry; $('toastBtn').onclick = retry || null; $('toast').hidden = false;
+  clearTimeout(toastTimer); if (!retry) toastTimer = setTimeout(hideToast, 6000);
+}
+function hideToast() { $('toast').hidden = true; }
+
+const nick = fallback => ($('nick').value.trim().slice(0, 14)) || fallback;
+async function takeSeat() {
+  if (busy || !ref) return;
+  busy = true; refresh();
+  try {
+    let lease = { acquired: false };
+    for (let tries = 0; tries < 4 && !lease.acquired; tries++) {   // a short lease so two people can't claim the same seat
+      if (tries) await sleep(900);
+      try { lease = await ref.acquire({ holder: myId, ttlMs: 2500 }); } catch (e) { lease = { acquired: true }; }
+    }
+    if (!lease.acquired) { toast('Someone else is taking a seat right now. Try again in a few seconds.'); return; }
+    const snap = await ref.get();
+    if (snap.metadata && snap.metadata.fromCache && !snap.exists) { toast('Still syncing with the table. Try again in a moment.'); return; }
+    const cur = norm(snap.exists ? snap.data() : null);
+    let next;
+    if (!cur) next = newRound($('theme').value, [{ uid: myId, name: nick('Player 1') }, null], [0, 0], 0);
+    else if (seatOf(cur) >= 0) return;
+    else {
+      const free = cur.players.findIndex(p => !p);
+      if (free < 0) { toast('Both seats are already taken.'); return; }
+      next = clone(cur);
+      next.players[free] = freshPlayer({ uid: myId, name: nick('Player ' + (free + 1)) }, cur.spawn[free]);
+      if (next.players[0] && next.players[1]) next.status = 'playing';
+    }
+    await write(next);
+  } catch (e) { writeFailed(e, null); }
+  finally { busy = false; refresh(); }
+}
+/* ---------- shop between rounds ---------- */
+const cartFor = seat => { const p = state.players[seat]; return { seat, money: p.money, inv: Object.assign({}, p.inv), up: Object.assign({}, p.up) }; };
+function openShop() {
+  if (!state || state.status !== 'over') return;
+  const seat = mode === 'local' ? localShopper : seatOf(state); if (seat < 0) return;
+  cart = cartFor(seat); shopOpen = true; refresh();
+}
+function buy(key) {
+  if (!cart) return;
+  const it = SHOP.find(r => r[0] === key), own = it[1] === 'up' ? cart.up[key] : cart.inv[key];
+  if (cart.money < it[2] || (it[1] === 'up' ? own >= 3 : own + it[3] > 99)) return;
+  cart.money -= it[2]; if (it[1] === 'up') cart.up[key]++; else cart.inv[key] += it[3];
+  renderShop();
+}
+function shopDone() {
+  if (!cart || !state || state.status !== 'over') return;
+  const seat = cart.seat, pick = { ready: true, money: cart.money, inv: cart.inv, up: cart.up, theme: $('shopTheme').value };
+  if (mode === 'local') {
+    const p = state.players[seat]; p.money = pick.money; p.inv = pick.inv; p.up = pick.up;
+    if (seat === 0) { localShopper = 1; cart = cartFor(1); refresh(); return; }
+    localShopper = 0; shopOpen = false; cart = null;
+    state = newRound(pick.theme, state.players, state.wins, state.round + 1); onState(); refresh(); return;
+  }
+  shopOpen = false; cart = null; sentReady = state.gid;
+  const patch = { shop: {} }; patch.shop['s' + seat] = pick;   // each player writes only their own half
+  wq = wq.catch(() => {}).then(() => ref.update(patch)); wq.catch(e => { sentReady = ''; writeFailed(e, null); });
+  refresh();
+}
+/* Both ready: seat 1 starts the next round; seat 2 steps in if that has not happened after a few seconds. */
+function maybeStartRound() {
+  if (mode !== 'online' || !state || state.status !== 'over' || !state.shop.s0 || !state.shop.s1) return;
+  const seat = seatOf(state), key = state.gid; if (seat < 0 || startKey === key) return;
+  const go = () => {
+    if (mode !== 'online' || !state || state.gid !== key || state.status !== 'over' || startKey === key) return;
+    startKey = key;
+    const sh = state.shop, picks = [sh.s0.theme, sh.s1.theme].filter(v => THEMES[v]);
+    const players = state.players.map((p, i) => ({ uid: p.uid, name: p.name, money: sh['s' + i].money, inv: sh['s' + i].inv, up: sh['s' + i].up }));
+    const next = newRound(picks.length ? picks[Math.floor(Math.random() * picks.length)] : 'random', players, state.wins, state.round + 1);
+    write(next).catch(e => { startKey = ''; writeFailed(e, null); });
+  };
+  if (seat === 0) go(); else if (fallbackKey !== key) { fallbackKey = key; setTimeout(go, 5000); }
+}
+const ICONS = {
+  heavy: '<circle cx="12" cy="12" r="7.5"/>', triple: '<circle cx="5.5" cy="15" r="3"/><circle cx="12" cy="8" r="3"/><circle cx="18.5" cy="15" r="3"/>',
+  sniper: '<path d="M4 20 17 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M21 3l-7 2 5 5z"/>',
+  roller: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="3"/>',
+  rain: '<circle cx="4" cy="9" r="2.2"/><circle cx="8" cy="15" r="2.2"/><circle cx="12" cy="8" r="2.2"/><circle cx="16" cy="15" r="2.2"/><circle cx="20" cy="9" r="2.2"/>',
+  breaker: '<path d="M12 1l2.6 6.2L21 4.5l-2.6 6.3L23 14l-6 .8.6 6.7-5.6-3.8-5.6 3.8.6-6.7-6-.8 4.6-3.2L3 4.5l6.4 2.7z"/>',
+  repair: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>', shield: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="3"/>',
+  chute: '<path d="M3 12a9 9 0 0118 0z"/><path d="M4 12l8 9 8-9" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  engine: '<path d="M4 5l7 7-7 7M13 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  armor: '<path d="M12 2l9 3.5v6.5c0 5.5-4 9-9 10.5C7 21 3 17.500 3 12V5.500z"/>', plating: '<rect x="3" y="13" width="18" height="7" rx="1.500"/><path d="M12 2l5 6h-3.500v3h-3V8H7z"/>',
+};
+function buildShop() {
+  for (const [key, kind, price, pack] of SHOP) {
+    const meta = WEAPONS[key] || GEAR[key], b = document.createElement('button');
+    b.type = 'button'; b.className = 'srow'; b.id = 'buy-' + key;
+    b.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + ICONS[key] + '</svg><span class="sname"><b></b><small></small></span><span class="sprice"></span><span class="spack"></span><span class="sown"></span>';
+    b.querySelector('b').textContent = meta.label; b.querySelector('small').textContent = meta.hint;
+    b.querySelector('.sprice').textContent = fmt(price); b.querySelector('.spack').textContent = kind === 'up' ? '+1' : '×' + pack;
+    b.addEventListener('click', () => buy(key));
+    $(WEAPONS[key] && key !== 'repair' ? 'shopA' : 'shopB').appendChild(b);
+  }
+}
+function renderShop() {
+  if (!cart || !state) return;
+  const local = mode === 'local', p = state.players[cart.seat];
+  $('shopTitle').textContent = local ? p.name + ', buy your kit' : 'Shop';
+  $('shopMoney').textContent = fmt(cart.money);
+  for (const [key, kind, price, pack] of SHOP) {
+    const b = $('buy-' + key), own = kind === 'up' ? cart.up[key] : cart.inv[key], full = kind === 'up' ? own >= 3 : own + pack > 99;
+    b.disabled = cart.money < price || full;
+    b.querySelector('.sown').textContent = kind === 'up' ? own + '/3' : own;
+    b.setAttribute('aria-label', (WEAPONS[key] || GEAR[key]).label + ', ' + fmt(price) + ', you own ' + own);
+  }
+  $('shopUndo').disabled = cart.money === p.money;
+  $('shopDone').textContent = local ? (cart.seat === 0 ? 'Next player' : 'Start next round') : 'Ready for next round';
+  $('shopNote').textContent = local ? 'Pass the device over when you are done.' : 'The next round starts when you are both ready.';
+}
+function startLocal() {
+  mode = 'local'; anim = null; shopOpen = false; cart = null; localShopper = 0;
+  state = newRound($('theme').value, [{ uid: 'L0', name: 'Player 1' }, { uid: 'L1', name: 'Player 2' }], [0, 0], 0);
+  aimKey = ''; onState(); refresh();
+}
+function leaveLocal() { mode = 'online'; anim = null; state = null; aimKey = ''; shopOpen = false; cart = null; if (net === 'ready') applyRemote(); else refresh(); }
+let resetArmed = 0;
+function resetTable() {
+  if (Date.now() - resetArmed > 4000) { resetArmed = Date.now(); $('resetBtn').textContent = 'Click again to clear'; setTimeout(() => { $('resetBtn').textContent = 'Clear the table'; }, 4000); return; }
+  resetArmed = 0; $('resetBtn').textContent = 'Clear the table';
+  wq = wq.catch(() => {}).then(() => ref.delete()); wq.catch(e => writeFailed(e, null));
+}
+
+/* ---------- turn actions ---------- */
+function moveLimit(seat, x) {
+  const base = state.players[seat].x, other = state.players[1 - seat].x;
+  const fuel = fuelOf(state.players[seat]);
+  x = clamp(x, Math.max(16, base - fuel), Math.min(W - 16, base + fuel));
+  if (Math.abs(x - other) < 44) x = other + (base < other ? -44 : 44);
+  return x;
+}
+function fire() {
+  const s = activeSeat(); if (s < 0) return;
+  const a = aim[s], p = state.players[s];
+  if (a.weapon !== 'shell' && !(p.inv[a.weapon] > 0)) a.weapon = 'shell';
+  const shot = { seq: state.seq + 1, by: s, x: moveLimit(s, a.x == null ? p.x : a.x), angle: a.angle, power: a.power, weapon: a.weapon, wind: state.wind };
+  const out = simulate(state, shot), next = advance(state, shot, out);
+  startAnim(state, shot, out, next);
+  if (mode === 'online') write(next).catch(e => writeFailed(e, next));
+  refresh();
+}
+function setAim(patch) {
+  const s = activeSeat(); if (s < 0) return;
+  const a = aim[s];
+  if (patch.angle != null) a.angle = clamp(Math.round(patch.angle), 0, 180);
+  if (patch.power != null) a.power = clamp(Math.round(patch.power), 5, 100);
+  if (patch.weapon && (patch.weapon === 'shell' || state.players[s].inv[patch.weapon] > 0)) a.weapon = patch.weapon;
+  if (patch.dx) a.x = moveLimit(s, (a.x == null ? state.players[s].x : a.x) + patch.dx);
+  refreshConsole();
+}
+
+/* ---------- screen text ---------- */
+let ovMain = null, ovAlt = null;
+function overlay(title, text, o) {
+  o = o || {};
+  $('ov').hidden = false; $('ovTitle').textContent = title; $('ovText').textContent = text; $('ovText').hidden = !text;
+  $('ovFields').hidden = !(o.nick || o.theme); $('nickWrap').hidden = !o.nick; $('themeWrap').hidden = !o.theme;
+  $('ovMain').hidden = !o.main; if (o.main) { $('ovMain').textContent = o.main[0]; ovMain = o.main[1]; $('ovMain').disabled = !!busy; }
+  $('ovAlt').hidden = !o.alt; if (o.alt) { $('ovAlt').textContent = o.alt[0]; ovAlt = o.alt[1]; }
+}
+function refresh() {
+  const local = mode === 'local', seat = local ? -1 : seatOf(state), s = state, practice = ['Practice on this device', startLocal];
+  $('modeTag').textContent = local ? 'Practice, one device' : seat >= 0 ? 'Online, seat ' + (seat + 1) : 'Online table';
+  $('practiceBtn').textContent = local ? 'Back to the online table' : 'Practice on this device';
+  $('resetBtn').hidden = local || net !== 'ready' || !s || canWrite === false;
+  if (shopOpen && !(s && s.status === 'over' && !anim && cart && (local || (seat === cart.seat && !s.shop['s' + seat] && sentReady !== s.gid)))) { shopOpen = false; cart = null; }
+  $('stage').hidden = shopOpen; $('console').hidden = shopOpen; $('shop').hidden = !shopOpen;
+  if (shopOpen) renderShop();
+  const view = s || demo;
+  for (let i = 0; i < 2; i++) {
+    const p = view.players[i], hp = anim ? anim.hp[i] : p ? p.hp : 100, sh = anim ? anim.sh[i] : p ? p.shield : 0;
+    $('name' + i).textContent = p ? p.name + (!local && seat === i ? ' (you)' : '') : 'Open seat';
+    $('hp' + i).textContent = p ? hp + ' HP' + (sh > 0 ? ' + ' + sh + ' shield' : '') : 'Nobody here yet';
+    $('hpbar' + i).style.width = (p ? Math.min(100, hp / maxHp(p) * 100) : 0) + '%';
+    $('money' + i).textContent = p && s ? fmt(p.money) : '';
+    const w = s ? s.wins[i] : 0; $('wins' + i).textContent = w + (w === 1 ? ' win' : ' wins');
+    $('card' + i).classList.toggle('turn', !!s && s.status === 'playing' && !anim && s.turn === i);
+  }
+  const wind = s && s.status !== 'lobby' ? (anim ? anim.shot.wind : s.wind) : 0;
+  $('windVal').textContent = Math.abs(wind);
+  $('windArrow').style.transform = 'scaleX(' + (wind < 0 ? -1 : 1) + ')'; $('windArrow').style.opacity = wind === 0 ? 0.25 : 1;
+
+  let status = '', mine = false; $('ov').hidden = true;
+  if (!local && net === 'connecting') {
+    status = 'Reaching the table';
+    overlay('Reaching the table', slow ? 'The table can\'t be reached yet. Check your connection. You can practice while it loads.' : 'Looking for a game in progress.', { alt: practice });
+  } else if (!local && (net === 'off' || net === 'lost')) {
+    status = 'Offline';
+    overlay(net === 'off' ? 'Online play is off here' : 'Lost the table', net === 'off' ? 'The game could not reach its server. Reload the page to try again. You can still play two-player on this device.' : 'The connection to the table ended. Reload the page to rejoin, or keep playing on this device.', { main: practice });
+  } else if (!s) {
+    status = 'No game yet';
+    if (canWrite === false) overlay('Watching only', 'This account can view the table but can\'t take a seat. Ask the owner to invite you as an Editor.', { alt: practice });
+    else overlay('Start a game', 'Take the first seat, then share this page with your friend so they can take the other one.', { nick: true, theme: true, main: ['Take seat 1', takeSeat], alt: practice });
+  } else if (s.status === 'lobby') {
+    status = 'Waiting for a second player';
+    const host = s.players[0] || s.players[1];
+    if (seat >= 0) overlay('Waiting for your friend', 'You have a seat. Send your friend the invite link at the top of the page. The game starts when they take the other seat.', { alt: practice });
+    else if (canWrite === false) overlay('Watching only', 'This account can view the table but can\'t take a seat. Ask the owner to invite you as an Editor.', { alt: practice });
+    else overlay('Join ' + host.name + '\'s game', 'One seat is open. Take it and the game starts.', { nick: true, main: ['Take the open seat', takeSeat], alt: practice });
+  } else if (anim) {
+    const p = s.players[anim.shot.by], w = WEAPONS[anim.shot.weapon]; status = w.heal ? p.name + ' makes repairs' : p.name + ' fires ' + w.label;
+  } else if (s.status === 'playing') {
+    const p = s.players[s.turn];
+    if (local) { status = p.name + ', your turn'; mine = true; }
+    else if (seat === s.turn) { status = 'Your turn'; mine = true; }
+    else status = seat >= 0 ? 'Waiting for ' + p.name : p.name + '\'s turn';
+  } else {
+    const wn = s.winner, title = wn < 0 ? 'Draw' : !local && seat === wn ? 'You win' : s.players[wn].name + ' wins';
+    status = title;
+    const pay = s.players.map(p => p.name + ' earned ' + fmt(p.earned)).join(', ') + ' this round.';
+    if (shopOpen) status = local ? 'Shop' : 'In the shop';
+    else if (local) overlay(title, pay, { main: [s.players[localShopper].name + ', go to the shop', openShop] });
+    else if (seat < 0) overlay(title, pay + ' The players are in the shop.', {});
+    else if (s.shop['s' + seat] || sentReady === s.gid) overlay(title, 'You are ready. Waiting for ' + s.players[1 - seat].name + ' to finish shopping.', {});
+    else overlay(title, pay + ' Spend it in the shop. The next round starts when you are both ready.', { main: ['Go to the shop', openShop] });
+  }
+  $('status').textContent = status; $('status').classList.toggle('mine', mine);
+  refreshConsole();
+}
+function setVal(el, v) { if (el.value !== String(v)) el.value = v; }
+function refreshConsole() {
+  const act = activeSeat(), vs = viewSeat(), a = aim[vs], on = act >= 0, p = state && state.players[vs];
+  $('console').classList.toggle('off', !on);
+  setVal($('angle'), a.angle); setVal($('power'), a.power);
+  $('angleOut').textContent = a.angle + '°'; $('powerOut').textContent = a.power;
+  for (const id of ['angle', 'power', 'angDn', 'angUp', 'powDn', 'powUp', 'mvL', 'mvR', 'fire']) $(id).disabled = !on;
+  for (const k of WKEYS) {
+    const b = $('w-' + k), left = k === 'shell' ? Infinity : p && p.inv ? p.inv[k] : START_INV[k];
+    b.setAttribute('aria-checked', String(a.weapon === k)); b.disabled = !on || !(left > 0) || (k === 'repair' && p.hp >= maxHp(p));
+    b.lastElementChild.textContent = k === 'shell' ? 'no limit' : left + ' left';
+  }
+  $('whint').textContent = WEAPONS[a.weapon].hint;
+  const tank = p ? fuelOf(p) : FUEL, used = p && a.x != null ? Math.abs(a.x - p.x) : 0, left = Math.max(0, Math.round(tank - used));
+  $('fuelOut').textContent = left + ' m'; $('fuelBar').style.width = (left / tank * 100) + '%';
+  shown[vs] = a.angle;
+}
+
+/* ---------- drawing ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d');
+let scale = 1;
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(200, Math.round(cv.clientWidth * dpr));
+  if (cv.width !== w) { cv.width = w; cv.height = Math.round(w / 2); }
+  scale = cv.width / W;
+}
+function terrainPath(t, dy) { ctx.beginPath(); ctx.moveTo(0, H + 10); for (let i = 0; i < N; i++) ctx.lineTo(i * STEP, t[i] + dy); ctx.lineTo(W, H + 10); ctx.closePath(); }
+let ridgeKey = '', ridges = [];
+function drawBack(view) {
+  const th = THEMES[view.theme] || THEMES.meadow;
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.sky[0]); g.addColorStop(0.55, th.sky[1]); g.addColorStop(1, th.sky[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 0.16; ctx.fillStyle = th.sun[0]; ctx.beginPath(); ctx.arc(th.sun[1], th.sun[2], 74, 0, 7); ctx.fill();
+  ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.arc(th.sun[1], th.sun[2], 40, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  if (ridgeKey !== view.gid) {
+    ridgeKey = view.gid; const r = rng(hashStr(view.gid + 'far'));
+    ridges = [0, 1].map(l => { const a = r() * 6, b = r() * 6, pts = []; for (let x = 0; x <= W; x += 20) pts.push(250 + l * 55 - 46 * Math.sin(x / 150 + a) - 24 * Math.sin(x / 61 + b) - 10 * Math.sin(x / 23 + a * 2)); return pts; });
+  }
+  ridges.forEach((pts, l) => { ctx.fillStyle = th.far[l]; ctx.beginPath(); ctx.moveTo(0, H); pts.forEach((y, i) => ctx.lineTo(i * 20, y)); ctx.lineTo(W, H); ctx.fill(); });
+}
+function drawGround(view, t) {
+  const th = THEMES[view.theme] || THEMES.meadow;
+  terrainPath(t, 0); ctx.fillStyle = th.ground[0]; ctx.fill();
+  ctx.save(); ctx.clip();
+  terrainPath(t, 26); ctx.fillStyle = th.ground[1]; ctx.fill();
+  terrainPath(t, 74); ctx.fillStyle = th.ground[2]; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); for (let i = 0; i < N; i++) ctx.lineTo(i * STEP, t[i]); ctx.strokeStyle = th.cap; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.stroke();
+}
+function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+const dispY = [null, null];
+function drawTank(i, x, y, t, name, hp, mh, sh, angle, isTurn, now) {
+  const alive = hp > 0, col = alive ? SEAT_COL[i] : '#4a4f66';
+  const tilt = clamp(Math.atan2(terrainY(t, x + 9) - terrainY(t, x - 9), 18), -0.6, 0.6);
+  ctx.save(); ctx.translate(x, y);
+  if (alive) { const a = angle * Math.PI / 180; ctx.strokeStyle = '#efe7d6'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(Math.cos(a) * 20, -14 - Math.sin(a) * 20); ctx.stroke(); ctx.lineCap = 'butt'; }
+  ctx.save(); ctx.rotate(tilt);
+  ctx.fillStyle = '#0e1424'; rrect(-16, -8, 32, 9, 4.5); ctx.fill();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-13, -8); ctx.lineTo(-9, -15); ctx.lineTo(9, -15); ctx.lineTo(13, -8); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -15, 7, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.28)'; for (let k = -10; k <= 10; k += 5) { ctx.beginPath(); ctx.arc(k, -3.5, 1.6, 0, 7); ctx.fill(); }
+  ctx.restore();
+  ctx.font = '600 14px "Saira Semi Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(10,14,28,.6)'; const tw = Math.max(42, ctx.measureText(name).width + 12); rrect(-tw / 2, -62, tw, 28, 3); ctx.fill();
+  ctx.fillStyle = '#efe7d6'; ctx.fillText(name, 0, -47);
+  ctx.fillStyle = '#0a0f1c'; ctx.fillRect(-18, -43, 36, 5); ctx.fillStyle = col; ctx.fillRect(-18, -43, 36 * Math.min(1, hp / mh), 5);
+  if (sh > 0 && alive) { ctx.strokeStyle = 'rgba(200,240,255,' + (0.45 + 0.4 * sh / 40) + ')'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, -9, 23, 0, 7); ctx.stroke(); }
+  if (isTurn) { const bob = reduce ? 0 : Math.sin(now / 260) * 3; ctx.fillStyle = '#f4b740'; ctx.beginPath(); ctx.moveTo(-7, -78 + bob); ctx.lineTo(7, -78 + bob); ctx.lineTo(0, -68 + bob); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
+const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (shopOpen) return;
+  resize(); ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const view = state || demo;
+  let t = view.terrain, te = 0;
+  if (anim) {
+    if (anim.start == null) anim.start = now;
+    te = (now - anim.start) / 1000; t = anim.terrain;
+    if (anim.out.heal > 0 && !anim.healed && te > 0.15) { anim.healed = true; anim.hp[anim.shot.by] += anim.out.heal; anim.floaters.push({ j: anim.shot.by, v: anim.out.heal, t: 0.15, heal: true }); refresh(); }
+    while (anim.bi < anim.out.blasts.length && anim.out.blasts[anim.bi].t <= te) {
+      const b = anim.out.blasts[anim.bi++]; carve(anim.terrain, b.x, b.y, b.r);
+      b.hits.forEach(h => { anim.hp[h.j] = Math.max(0, anim.hp[h.j] - h.v); anim.sh[h.j] = Math.max(0, anim.sh[h.j] - h.a); anim.floaters.push({ j: h.j, v: h.v, t: b.t }); });
+      refresh();
+    }
+  }
+  drawBack(view); drawGround(view, t);
+  const act = activeSeat();
+  for (let i = 0; i < 2; i++) {
+    const p = view.players[i]; if (!p) { dispY[i] = null; continue; }
+    const x = anim && anim.shot.by === i ? anim.shot.x : !anim && act === i && aim[i].x != null ? aim[i].x : p.x;
+    const ty = terrainY(t, x);
+    dispY[i] = dispY[i] == null || Math.abs(ty - dispY[i]) > 220 ? ty : Math.abs(ty - dispY[i]) < 0.5 ? ty : dispY[i] + (ty - dispY[i]) * 0.22;
+    drawTank(i, x, dispY[i], t, p.name, anim ? anim.hp[i] : p.hp, maxHp(p), anim ? anim.sh[i] : p.shield, state ? shown[i] : (i ? 135 : 45), !anim && state && state.status === 'playing' && state.turn === i, now);
+  }
+  if (act >= 0 && !WEAPONS[aim[act].weapon].heal) {   // short aim guide: the first moments of the real flight path
+    const a = aim[act], w = WEAPONS[a.weapon], x0 = a.x == null ? state.players[act].x : a.x, y0 = terrainY(t, x0), r = a.angle * Math.PI / 180;
+    let px = x0 + Math.cos(r) * 20, py = y0 - 14 - Math.sin(r) * 20, vx = Math.cos(r) * a.power * VK, vy = -Math.sin(r) * a.power * VK;
+    ctx.fillStyle = 'rgba(239,231,214,.75)';
+    for (let k = 1; k <= 54; k++) { vx += state.wind * WINDK * w.wind * DT; vy += G * DT; px += vx * DT; py += vy * DT; if (k % 9 === 0) { ctx.beginPath(); ctx.arc(px, py, 2.2 - k / 60, 0, 7); ctx.fill(); } }
+  }
+  if (anim) {
+    for (const p of anim.out.projs) {
+      const n = p.pts.length / 2, f = (te - p.t0) * 60;
+      if (te >= p.t0 && te < p.end.t && n > 1) {
+        const i0 = Math.min(n - 2, Math.floor(f)), k = Math.min(1, f - i0), hx = p.pts[i0 * 2] + (p.pts[i0 * 2 + 2] - p.pts[i0 * 2]) * k, hy = p.pts[i0 * 2 + 1] + (p.pts[i0 * 2 + 3] - p.pts[i0 * 2 + 1]) * k;
+        ctx.strokeStyle = 'rgba(255,236,180,.55)'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let j = Math.max(0, i0 - 14); j <= i0; j++) ctx.lineTo(p.pts[j * 2], p.pts[j * 2 + 1]);
+        ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(hx, hy, WEAPONS[anim.shot.weapon].roll ? 5.5 : 3.6, 0, 7); ctx.fill();
+        if (hy < 0) { ctx.fillStyle = '#f4b740'; ctx.beginPath(); ctx.moveTo(hx - 6, 12); ctx.lineTo(hx + 6, 12); ctx.lineTo(hx, 3); ctx.closePath(); ctx.fill(); }
+      }
+    }
+    for (const b of anim.out.blasts) {
+      const e = te - b.t; if (e < 0 || e > 0.6) continue;
+      const rad = b.r * Math.min(1, e / 0.18), al = 1 - e / 0.6;
+      const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, rad); g.addColorStop(0, 'rgba(255,246,210,' + al + ')'); g.addColorStop(0.5, 'rgba(244,183,64,' + al * 0.85 + ')'); g.addColorStop(1, 'rgba(239,106,58,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, rad, 0, 7); ctx.fill();
+    }
+    ctx.font = '700 18px "Saira Semi Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'center';
+    for (const fl of anim.floaters) {
+      const e = te - fl.t; if (e > 1.3) continue; const p = view.players[fl.j], x = anim.shot.by === fl.j ? anim.shot.x : p.x;
+      if (e < 0) continue; ctx.globalAlpha = 1 - e / 1.3; ctx.fillStyle = fl.heal ? '#b5e07a' : '#ffd0c0'; ctx.fillText(fl.heal ? '+' + fl.v : fl.v > 0 ? '−' + fl.v : 'blocked', x + 30, (dispY[fl.j] || 0) - 40 - e * 26); ctx.globalAlpha = 1;
+    }
+    if (te > anim.out.dur + 1) endAnim();
+  }
+}
+
+/* ---------- input ---------- */
+$('angle').addEventListener('input', e => setAim({ angle: +e.target.value }));
+$('power').addEventListener('input', e => setAim({ power: +e.target.value }));
+function hold(id, fn) {
+  const el = $(id); let iv = 0, to = 0;
+  const stop = () => { clearInterval(iv); clearTimeout(to); };
+  el.addEventListener('pointerdown', e => { if (el.disabled) return; e.preventDefault(); fn(); stop(); to = setTimeout(() => { iv = setInterval(fn, 60); }, 320); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
+  el.addEventListener('click', e => { if (e.detail === 0) fn(); });   // keyboard activation
+}
+hold('angDn', () => setAim({ angle: aim[viewSeat()].angle - 1 })); hold('angUp', () => setAim({ angle: aim[viewSeat()].angle + 1 }));
+hold('powDn', () => setAim({ power: aim[viewSeat()].power - 1 })); hold('powUp', () => setAim({ power: aim[viewSeat()].power + 1 }));
+hold('mvL', () => setAim({ dx: -3 })); hold('mvR', () => setAim({ dx: 3 }));
+for (const k of WKEYS) $('w-' + k).addEventListener('click', () => setAim({ weapon: k }));
+$('fire').addEventListener('click', fire);
+$('ovMain').addEventListener('click', () => ovMain && ovMain());
+$('ovAlt').addEventListener('click', () => ovAlt && ovAlt());
+$('practiceBtn').addEventListener('click', () => mode === 'local' ? leaveLocal() : startLocal());
+$('resetBtn').addEventListener('click', resetTable);
+$('shopDone').addEventListener('click', shopDone);
+$('shopUndo').addEventListener('click', () => { if (cart) { cart = cartFor(cart.seat); renderShop(); } });
+$('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('ovMain').hidden) ovMain && ovMain(); });
+function dragAim(e) {
+  const s = activeSeat(); if (s < 0) return;
+  const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H;
+  const x0 = aim[s].x == null ? state.players[s].x : aim[s].x, y0 = terrainY(state.terrain, x0) - 14, dx = px - x0, dy = y0 - py;
+  let ang = Math.atan2(dy, dx) * 180 / Math.PI; if (ang < 0) ang = dx >= 0 ? 0 : 180;
+  setAim({ angle: ang, power: Math.hypot(dx, dy) / 3.2 });
+}
+cv.addEventListener('pointerdown', e => { if (activeSeat() < 0) return; try { cv.setPointerCapture(e.pointerId); } catch (_) {} dragAim(e); });
+cv.addEventListener('pointermove', e => { if (e.buttons) dragAim(e); });
+addEventListener('keydown', e => {
+  const tag = e.target && e.target.tagName; if (tag === 'INPUT' && e.target.type !== 'range' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const s = activeSeat(); if (s < 0 || shopOpen) return;
+  const big = e.shiftKey ? 5 : 1, k = e.key.toLowerCase();
+  if (k === 'arrowleft') setAim({ angle: aim[s].angle + big });
+  else if (k === 'arrowright') setAim({ angle: aim[s].angle - big });
+  else if (k === 'arrowup') setAim({ power: aim[s].power + big });
+  else if (k === 'arrowdown') setAim({ power: aim[s].power - big });
+  else if (k === 'a') setAim({ dx: -3 });
+  else if (k === 'd') setAim({ dx: 3 });
+  else if (k >= '1' && k <= '8') setAim({ weapon: WKEYS[+k - 1] });
+  else if (k === ' ' || k === 'enter') { if (tag === 'BUTTON') return; fire(); }
+  else return;
+  e.preventDefault();
+});
+
+/* ---------- start ---------- */
+function localId() {
+  try { let v = localStorage.getItem('ridge-duel-id'); if (!v) { v = 'g' + newGid(); localStorage.setItem('ridge-duel-id', v); } return v; } catch (_) { return 'g' + newGid(); }
+}
+async function connect() {
+  const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+  myId = localId(); canWrite = true;
+
+  // The room code lives in the link, so sharing the link is the invitation.
+  const params = new URLSearchParams(location.search);
+  let room = (params.get('room') || '').toUpperCase();
+  if (!/^[A-Z2-9]{5}$/.test(room)) {
+    room = Array.from(crypto.getRandomValues(new Uint8Array(5)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
+    params.set('room', room); history.replaceState(null, '', '?' + params.toString());
+  }
+  const bar = document.createElement('div'), copy = document.createElement('button');
+  bar.style.cssText = 'padding:12px;background:#263552;text-align:center;font-size:16px';
+  bar.textContent = 'Room: ' + room + ' · Share this page link with your friend. ';
+  copy.textContent = 'Copy invite link';
+  copy.onclick = () => navigator.clipboard.writeText(location.href).then(() => { copy.textContent = 'Copied!'; }).catch(() => prompt('Copy this link:', location.href));
+  bar.append(copy); document.querySelector('main').prepend(bar);
+  $('resetBtn').style.display = 'none';   // a new link is a new table
+
+  const timer = setTimeout(() => { slow = true; refresh(); }, 10000);
+  let fs, docRef;
+  try {
+    // Firebase Hosting serves this project's settings at /__/firebase/init.json, so none are kept in the code.
+    const [app, store, config] = await Promise.all([
+      import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js'),
+      fetch('/__/firebase/init.json').then(r => { if (!r.ok) throw Error('No Firebase settings'); return r.json(); }),
+    ]);
+    fs = store;
+    const store0 = fs.getFirestore(app.initializeApp(config));
+    if (['localhost', '127.0.0.1'].includes(location.hostname)) fs.connectFirestoreEmulator(store0, '127.0.0.1', 8080);   // firebase emulators:start
+    docRef = fs.doc(store0, 'rooms', room);
+  } catch (_) { clearTimeout(timer); net = 'off'; refresh(); return; }
+
+  const wrap = s => ({ exists: s.exists(), data: () => s.data(), metadata: s.metadata });
+  ref = {
+    get: async () => wrap(await fs.getDoc(docRef)),
+    set: doc => fs.setDoc(docRef, doc),
+    update: patch => fs.setDoc(docRef, patch, { merge: true }),   // merges nested fields, so each player's shop picks land side by side
+    acquire: async () => ({ acquired: true }),                     // the security rules stop two people taking one seat
+    delete: async () => { throw Error('Use a new room link instead.'); },
+  };
+  fs.onSnapshot(docRef, s => {
+    if (!s.metadata.fromCache) { clearTimeout(timer); slow = false; remoteFresh = true; }
+    net = 'ready'; remoteDoc = norm(s.exists() ? s.data() : null);
+    if (mode === 'online') applyRemote();
+  }, () => { clearTimeout(timer); net = 'lost'; refresh(); });
+}
+function start(saved) {
+  saved = saved || {};
+  try {
+    if (typeof saved.nick === 'string') $('nick').value = saved.nick.slice(0, 14);
+    if (Array.isArray(saved.aim)) saved.aim.slice(0, 2).forEach((a, i) => { if (a) { aim[i].angle = clamp(+a.angle || aim[i].angle, 0, 180); aim[i].power = clamp(+a.power || 60, 5, 100); } });
+    const l = norm(saved.local); if (l) { mode = 'local'; state = l; onState(); }
+  } catch (_) {}
+  buildShop(); refresh(); requestAnimationFrame(frame); connect();
+}
+const hot = window.claude && window.claude.hot;
+try { if (hot && hot.snapshot) hot.snapshot(() => ({ nick: $('nick').value, aim: aim.map(a => ({ angle: a.angle, power: a.power })), local: mode === 'local' && !anim ? state : null })); } catch (_) {}
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

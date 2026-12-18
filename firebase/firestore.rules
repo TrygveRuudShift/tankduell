@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Ridge Duel keeps one document per room: rooms/{CODE}.
+// There is no sign-in, so anyone who has a room's link can read and write that room,
+// the same as sharing the link to play. These rules keep rooms from being listed or
+// deleted, keep the document in the shape the game expects, and stop a taken seat
+// from being claimed by someone else.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{room} {
+      allow get: if validCode(room);
+      allow create: if validCode(room) && validGame(request.resource.data);
+      allow update: if validCode(room) && validGame(request.resource.data) && seatKept(0) && seatKept(1);
+      allow list, delete: if false;
+
+      function validCode(code) {
+        return code.matches('[A-Z2-9]{5}');
+      }
+      function validGame(d) {
+        return d.keys().hasOnly(['v', 'gid', 'theme', 'terrain', 'spawn', 'status', 'players', 'turn',
+                                 'wind', 'seq', 'last', 'winner', 'wins', 'round', 'shop'])
+          && d.v == 1
+          && d.gid is string && d.gid.size() <= 40
+          && d.status in ['lobby', 'playing', 'over']
+          && d.terrain is list && d.terrain.size() == 251
+          && d.players is list && d.players.size() == 2
+          && d.wins is list && d.wins.size() == 2;
+      }
+      // Once someone sits in a seat, that seat stays theirs.
+      function seatKept(i) {
+        return resource.data.players[i] == null
+          || request.resource.data.players[i].uid == resource.data.players[i].uid;
+      }
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
