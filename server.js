@@ -1,0 +1,27 @@
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const rooms = new Map();
+const PORT = process.env.PORT || 3000;
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function code() { let s; do { s = Array.from(crypto.randomBytes(5), n => alphabet[n % alphabet.length]).join(''); } while (rooms.has(s)); return s; }
+function send(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}); res.end(JSON.stringify(data)); }
+function state(room) { return {code:room.code, players:room.players.map(p=>({name:p.name, hp:p.hp})), turn:room.turn, shot:room.shot, winner:room.winner, version:room.version}; }
+function broadcast(room) { const data = `data: ${JSON.stringify(state(room))}\n\n`; for (const client of room.clients) client.write(data); }
+function newGame(room) { room.players.forEach(p=>p.hp=100); room.turn=0; room.shot=null; room.winner=null; room.version++; }
+function body(req) { return new Promise((resolve,reject)=>{ let data=''; req.on('data',chunk=>{data+=chunk; if(data.length>4096) req.destroy();}); req.on('end',()=>{try {resolve(JSON.parse(data || '{}'));} catch {reject(new Error('Ugyldig forespørsel'));}}); req.on('error',reject); }); }
+async function api(req,res,url) {
+ if (req.method==='POST' && url.pathname==='/api/create') { const b=await body(req); const room={code:code(),players:[{name:String(b.name||'Spiller 1').trim().slice(0,20)||'Spiller 1',token:crypto.randomUUID(),hp:100}],turn:0,shot:null,winner:null,version:1,clients:new Set(),updated:Date.now()}; rooms.set(room.code,room); return send(res,200,{code:room.code,token:room.players[0].token,index:0}); }
+ if (req.method==='POST' && url.pathname==='/api/join') { const b=await body(req), room=rooms.get(String(b.code||'').trim().toUpperCase()); if(!room) return send(res,404,{error:'Fant ikke rommet. Sjekk koden.'}); if(room.players.length>=2) return send(res,409,{error:'Dette rommet er fullt.'}); const player={name:String(b.name||'Spiller 2').trim().slice(0,20)||'Spiller 2',token:crypto.randomUUID(),hp:100}; room.players.push(player); room.version++; room.updated=Date.now(); broadcast(room); return send(res,200,{code:room.code,token:player.token,index:1}); }
+ const room=rooms.get(url.searchParams.get('code')); if(!room) return send(res,404,{error:'Rommet finnes ikke lenger.'}); const token=url.searchParams.get('token'); const index=room.players.findIndex(p=>p.token===token); if(index<0) return send(res,403,{error:'Du er ikke med i dette rommet.'});
+ if(req.method==='GET' && url.pathname==='/api/events') { res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'}); room.clients.add(res); res.write(`data: ${JSON.stringify(state(room))}\n\n`); const ping=setInterval(()=>res.write(': ping\n\n'),20000); req.on('close',()=>{clearInterval(ping); room.clients.delete(res);}); return; }
+ if(req.method==='POST' && url.pathname==='/api/fire') { const b=await body(req); if(room.players.length!==2 || room.winner!==null || room.turn!==index) return send(res,409,{error:'Det er ikke din tur.'}); const angle=Number(b.angle), power=Number(b.power); if(!Number.isFinite(angle)||!Number.isFinite(power)||angle<10||angle>80||power<20||power>100) return send(res,400,{error:'Ugyldig vinkel eller kraft.'});
+ // Fixed physics shared with the renderer: world 1000 x 500, muzzle at tank center.
+ const rad=angle*Math.PI/180, speed=power*0.12, vx=Math.cos(rad)*speed*(index===0?1:-1), vy=-Math.sin(rad)*speed; let x=index===0?120:880, y=398, points=[]; for(let t=0;t<220;t++){x+=vx;y+=vy+0.075*t; if(t%2===0) points.push([Math.round(x),Math.round(y)]); if(y>=415 || x<0 || x>1000) break; } const target=index===0?880:120, distance=Math.abs(x-target); const damage=distance<24?40:distance<60?20:0; room.players[1-index].hp=Math.max(0,room.players[1-index].hp-damage); room.shot={by:index,points,damage}; room.winner=room.players[1-index].hp===0?index:null; room.turn=1-index; room.version++; room.updated=Date.now(); broadcast(room); return send(res,200,{ok:true}); }
+ if(req.method==='POST' && url.pathname==='/api/restart') { if(room.players.length!==2 || room.winner===null) return send(res,409,{error:'Spillet er ikke ferdig.'}); newGame(room); room.updated=Date.now(); broadcast(room); return send(res,200,{ok:true}); }
+ return send(res,404,{error:'Ukjent forespørsel.'});
+}
+const server=http.createServer(async(req,res)=>{try {const url=new URL(req.url,'http://localhost'); if(url.pathname.startsWith('/api/')) return await api(req,res,url); const files={'/':'index.html','/style.css':'style.css','/game.js':'game.js'}; const file=files[url.pathname]; if(!file){res.writeHead(404);return res.end('Not found');} const types={'.html':'text/html','.css':'text/css','.js':'text/javascript'}; res.writeHead(200,{'Content-Type':types[path.extname(file)]+'; charset=utf-8'}); fs.createReadStream(path.join(__dirname,'public',file)).pipe(res); } catch(e) {if(!res.headersSent) send(res,400,{error:'Noe gikk galt. Prøv igjen.'}); else res.end();}});
+setInterval(()=>{for(const [key,room] of rooms) if(room.clients.size===0 && Date.now()-room.updated>24*60*60*1000) rooms.delete(key);},60*60*1000).unref();
+server.listen(PORT,'0.0.0.0',()=>console.log(`Tankduell kjører på http://localhost:${PORT}`));
