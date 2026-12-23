@@ -30,6 +30,8 @@ export class Terrain {
   mat: Uint8Array;
   /** Changed vertex rectangles since the view last looked: x0, y0, x1, y1. */
   dirty: number[][] = [];
+  /** Discs removed since the view last looked: x, y, radius. View-only, like `dirty`. */
+  cuts: number[][] = [];
 
   constructor(w: number, h: number) {
     this.w = w;
@@ -116,6 +118,7 @@ export class Terrain {
     const x0 = Math.max(1, Math.floor((cx - R) * INV_CELL)), x1 = Math.min(this.nx - 2, Math.ceil((cx + R) * INV_CELL));
     const y0 = Math.max(1, Math.floor((cy - R) * INV_CELL)), y1 = Math.min(this.ny - 2, Math.ceil((cy + R) * INV_CELL));
     if (x1 < x0 || y1 < y0) return 0;
+    if (this.cuts.length < 400) this.cuts.push([cx, cy, r]);
     let cleared = 0;
     for (let iy = y0; iy <= y1; iy++) {
       const dy = iy * CELL - cy;

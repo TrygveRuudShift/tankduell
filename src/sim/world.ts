@@ -104,6 +104,7 @@ export class World {
     MODES[cfg.mode].setup(this);
     if (this.has('vampire')) for (const p of this.s.players) p.mods.leech = Math.max(p.mods.leech, 0.4);
     this.t.dirty.length = 0;
+    this.t.cuts.length = 0;
     // Start one step before the chosen first slot, so the first nextTurn() lands on it.
     const first = this.s.order.indexOf(cfg.first ?? 0);
     this.s.ptr = (first < 0 ? 0 : first) - 1;
