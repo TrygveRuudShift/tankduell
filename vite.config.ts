@@ -31,7 +31,8 @@ function serviceWorker(): Plugin {
     name: 'tankduell-sw',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const files = Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html');
+      const art = readdirSync(new URL('./public/art/', import.meta.url)).filter(f => /\.(webp|png)$/.test(f)).map(f => `art/${f}`);
+      const files = [...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'), 'manifest.webmanifest', ...art];
       const template = readFileSync(new URL('./src/sw.template.js', import.meta.url), 'utf8');
       const stamp = Date.now().toString(36);
       this.emitFile({

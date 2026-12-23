@@ -104,10 +104,10 @@ export class Director {
     const goal = w.s.cfg.mode === 'golf' ? w.s.props.find(p => p.k === 'hole') : w.s.cfg.mode === 'boomball' ? w.s.props.find(p => p.k === 'ball') : undefined;
     let t: { x: number; y: number } | null = goal ?? null, d = 1e9;
     if (!t) for (const k of w.s.tanks) { if (k.dead || k.team === a.team || k.y < -20) continue; const q = Math.hypot(k.x - a.x, k.y - a.y); if (q < d) { d = q; t = k; } }
-    const pad = 17;
-    if (t) { const need = Math.max(Math.abs(t.x - a.x) + pad * 2, (Math.abs(t.y - a.y) + 34) * R.aspect); if (need < max) { R.look((t.x + a.x) / 2, (t.y + a.y) / 2 + 7, Math.max(B, need), 2.9); return; } }
+    const pad = R.aspect > 1.9 ? 13 : 17;
+    if (t) { const need = Math.max(Math.abs(t.x - a.x) + pad * 2, (Math.abs(t.y - a.y) + 19) * R.aspect / R.room); if (need < max) { R.look((t.x + a.x) / 2, (t.y + a.y) / 2 + 4, Math.max(B * 0.92, need), 2.9); return; } }
     const dir = t ? Math.sign(t.x - a.x) : a.face, ww = Math.min(max, B * 1.15);
-    R.look(a.x + dir * ww * 0.3, a.y + 8, ww, 2.9);
+    R.look(a.x + dir * ww * 0.3, a.y + 6, ww, 2.9);
   }
 
   /** Follows a shot and drifts ahead to where it will come down. */

@@ -29,7 +29,7 @@ export function Btn({ class: c = '', onTap, children, disabled, g, label, sound 
 export function Chip({ on, onTap, children, disabled }: { on?: boolean; onTap?: () => void; children: ComponentChildren; disabled?: boolean }): JSX.Element { return <button type="button" class={`chip${on ? ' on' : ''}`} disabled={disabled} aria-pressed={!!on} onClick={() => { audio.ui('tick'); onTap?.(); }}>{children}</button>; }
 export function Stars({ n, of = 3 }: { n: number; of?: number }): JSX.Element { return <span class="stars" aria-label={`${n} of ${of} stars`}>{Array.from({ length: of }, (_, i) => <G key={i} n="star" class={i < n ? 's1' : 's0'} />)}</span>; }
 export function Coins({ n }: { n: number }): JSX.Element { return <span class="coin"><Ic id="coin" />{n}</span>; }
-export function Top({ title, onBack, children }: { title: string; onBack: () => void; children?: ComponentChildren }): JSX.Element { return <div class="top"><Btn class="cream" g="back" label="Back" sound="back" onTap={onBack} /><h1>{title}</h1><div class="grow" />{children}</div>; }
+export function Top({ title, onBack, children }: { title: string; onBack: () => void; children?: ComponentChildren }): JSX.Element { return <div class="top"><Btn class="cream" g="back" label="Back" sound="back" onTap={onBack} /><h1>{title}</h1><div class="grow gap" />{children}</div>; }
 export function Modal({ title, onClose, children, w, foot }: { title?: string; onClose?: () => void; children: ComponentChildren; w?: string; foot?: ComponentChildren }): JSX.Element {
   return <div class="modal" role="dialog" aria-modal="true" aria-label={title} onClick={e => { if (e.target === e.currentTarget) onClose?.(); }}>
     <div class="tin" style={w ? { '--mw': w } as Style : undefined}>

@@ -13,10 +13,11 @@ export interface Room {
   url: string;
   onpeer: ((p: Peer) => void) | null;
   onstatus: ((s: 'waiting' | 'lost' | 'error', why?: string) => void) | null;
+  /** The other side has gone quiet. Set up the connection again. */
+  retry(): void;
   close(): void;
 }
 export interface Them { id: string; p: Profile; up: Upgrades; playing: boolean }
-declare const __SIM_HASH__: string;
 /** Both sides must run exactly the same rules, or their worlds would drift apart. */
 export const PROTO = typeof __SIM_HASH__ === 'string' ? __SIM_HASH__ : 'dev';
 
@@ -105,7 +106,7 @@ export class Link {
     this.quiet += dt * 1000; this.pinged += dt;
     const relay = this.peer.kind === 'relay';
     if (this.pinged > (relay ? 8 : 2)) { this.pinged = 0; this.peer.send({ k: 'ping', t: performance.now() }); }
-    if (this.quiet > (relay ? 26000 : 7000)) this.lose();
+    if (this.quiet > (relay ? 26000 : 7000)) { this.lose(); this.room?.retry(); }
   }
   close(): void {
     if (this.peer) { this.peer.send({ k: 'bye' }); this.peer.onmsg = this.peer.onstate = null; const p = this.peer; setTimeout(() => p.close(), 150); }

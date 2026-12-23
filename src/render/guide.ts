@@ -7,7 +7,11 @@ import { HZ, type World } from '../sim/world.ts';
 import { L, type C3 } from './fx.ts';
 import { T, type Beam, type Beams, type Particles } from './particles.ts';
 
-export interface Aim { id: number; w: string; a: number; p: number; x: number; y: number }
+export interface Aim {
+  id: number; w: string; a: number; p: number; x: number; y: number;
+  /** Showdown: where the tank will be when it fires, and how it gets there. */
+  from?: { x: number; y: number; path: number[] } | null;
+}
 const WHITE: C3 = [1.15, 1.15, 1.15];
 
 /** Where a targeted weapon really lands after its range limit. */
@@ -32,6 +36,13 @@ export class Guide {
     if (!def) return;
     const a = normAngle(aim.a);
     const eagle = t.eagle;
+    if (aim.from) {
+      // Everything below is drawn from the spot the tank is going to.
+      const f = aim.from;
+      t = { ...t, x: f.x, y: f.y };
+      for (let i = 0; i < f.path.length; i += 2) p.draw(f.path[i], f.path[i + 1] - 1.6, 2.8, 1.1, T.dash, color, 0.85, 0, i + 3 < f.path.length ? Math.atan2(f.path[i + 3] - f.path[i + 1], f.path[i + 2] - f.path[i]) : 0);
+      if (f.path.length) { p.draw(f.x, f.y, 2.9, 6.2 + Math.sin(time * 6) * 0.3, T.ring, color, 0.95, 0.3); }
+    }
     if (eagle) seconds = 9;
     switch (def.aim) {
       case 'arc': {

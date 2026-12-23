@@ -7,7 +7,7 @@ import type { GameView } from '../render/view.ts';
 import { normAngle } from '../sim/arms.ts';
 import type { Dir } from '../sim/types.ts';
 
-export type Action = 'arsenal' | 'pause' | 'mute' | 'camera' | 'emote' | 'confirm' | 'back';
+export type Action = 'arsenal' | 'pause' | 'mute' | 'camera' | 'emote' | 'confirm' | 'back' | 'lock';
 export interface ControlHost {
   session: Session | null; view: GameView; readonly opt: Options;
   /** A menu, dialogue or other overlay has the player's attention. */
@@ -16,6 +16,8 @@ export interface ControlHost {
   /** The player changed the aim or weapon. */
   aimed(): void;
   clicked(kind: 'aim' | 'fire' | 'jump' | 'weapon' | 'no'): void;
+  /** Showdown: changes the planned move, or flips the planned jump. */
+  planMove(d: number, jump: boolean): void;
 }
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const DEG = Math.PI / 180;
@@ -35,6 +37,8 @@ export class Controls {
   private gp: Record<number, boolean> = {};
   /** Hold-to-charge progress, 0..1, or -1 when idle. */
   charge = -1;
+  /** Held fast-forward button. */
+  ff = false;
   /** Last thing the player used, so hints can name the right control. */
   touch = matchMedia('(pointer: coarse)').matches;
 
@@ -103,6 +107,7 @@ export class Controls {
   press(id: number, d: Dir): void { if (d) this.pads[id] = d; else delete this.pads[id]; }
   jumpDown(): void {
     const s = this.h.session, t = s?.actor;
+    if (s && s.planSlot >= 0) { this.h.planMove(0, true); return; }
     if (!s || !t || s.turnSlot < 0) return;
     if (t.jet > 0 && !t.ground) { this.jets = true; s.thrust(true); return; }
     this.h.clicked('jump');
@@ -113,6 +118,7 @@ export class Controls {
   fireDown(): void {
     const s = this.h.session;
     if (!s) return;
+    if (s.planSlot >= 0) { this.h.act('lock'); return; }
     if (s.world.canTrigger() && s.turnSlot >= 0) { s.trigger(); this.h.clicked('fire'); return; }
     if (s.turnSlot < 0 || s.world.s.phase !== 'aim') return;
     if (this.h.opt.fire === 'hold' && s.cur && WEAPONS[s.cur.w].aim === 'arc') { if (this.charge < 0) this.charge = 0; return; }
@@ -168,9 +174,12 @@ export class Controls {
     const s = this.h.session;
     this.gamepad(dt);
     if (!s) return;
-    if (this.h.busy) { if (s.turnSlot >= 0) s.drive(0); return; }
+    if (this.h.busy) { s.fast = false; if (s.turnSlot >= 0) s.drive(0); return; }
     s.drive(s.turnSlot >= 0 ? this.dir : 0);
-    const k = this.held, ax = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0), py = (k.has('ArrowUp') ? 1 : 0) - (k.has('ArrowDown') ? 1 : 0);
+    const k = this.held;
+    s.fast = s.turnSlot < 0 && (this.ff || k.has('Space'));
+    if (s.planSlot >= 0 && this.dir) this.h.planMove(this.dir * dt * 0.9, false);
+    const ax = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0), py = (k.has('ArrowUp') ? 1 : 0) - (k.has('ArrowDown') ? 1 : 0);
     if (ax || py) { this.hold += dt; const fine = k.has('ShiftLeft') || k.has('ShiftRight') ? 0.18 : 1, v = Math.min(1, 0.18 + this.hold * 1.1) * fine; if (s.cur?.w === 'girder') { if (this.hold === dt) this.nudge(ax, py); } else this.nudge(ax * 62 * v * dt, py * 58 * v * dt); } else this.hold = 0;
     if (this.charge >= 0 && s.cur) { this.charge = Math.min(1, this.charge + dt / 1.35); s.cur.p = 8 + this.charge * 92; this.h.aimed(); if (s.turnSlot < 0) this.charge = -1; }
   }

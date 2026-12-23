@@ -1,7 +1,7 @@
 /**
  * Play on your own Wi-Fi, no internet needed:
  *   npm start            then open the printed address on both devices
- *   PORT=9000 npm start  if 8080 is taken
+ *   PORT=9000 npm start  if 3000 is taken
  */
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { LanRooms, lanUrls } from './lan-core.mjs';
 
-const ROOT = fileURLToPath(new URL('../dist', import.meta.url)), PORT = Number(process.env.PORT) || 8080;
+const ROOT = fileURLToPath(new URL('../dist', import.meta.url)), PORT = Number(process.env.PORT) || 3000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 if (!existsSync(join(ROOT, 'index.html'))) { console.error('The game has not been built yet. Run: npm run build'); process.exit(1); }
 

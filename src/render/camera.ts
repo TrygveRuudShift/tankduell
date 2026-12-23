@@ -23,8 +23,9 @@ export class Rig {
   bounds = { w: 200, h: 110, water: 9 };
   /** Player offset from pan and zoom. Fades when recentred. */
   panX = 0; panY = 0; zoom = 1;
-  /** Share of the screen hidden by the bottom HUD. The view is shifted up to make room. */
-  inset = 0;
+  /** Share of the screen height taken by controls at the top and the bottom. What we look at is centred in between. */
+  safe = { t: 0, b: 0 };
+  get room(): number { return Math.max(0.3, 1 - this.safe.t - this.safe.b); }
   private v = new THREE.Vector3();
   free = false;
 
@@ -38,26 +39,32 @@ export class Rig {
     if (!pts.length) return;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
-    const w = clamp(Math.max(x1 - x0 + pad * 2, (y1 - y0 + pad * 1.6) * this.aspect), minW, maxW);
+    const w = clamp(Math.max(x1 - x0 + pad * 2, ((y1 - y0 + pad * 1.2) * this.aspect) / this.room), minW, maxW);
     this.look((x0 + x1) / 2, (y0 + y1) / 2 + 2, w, speed);
   }
-  snap(): void { this.x = this.tx; this.y = this.ty; this.w = this.tw; this.vx = this.vy = this.vw = 0; this.tilt = this.ttilt; this.yaw = this.tyaw; }
+  snap(): void { [this.x, this.y, this.w] = this.goal(); this.vx = this.vy = this.vw = 0; this.tilt = this.ttilt; this.yaw = this.tyaw; }
   shake(k: number): void { this.trauma = Math.min(1, this.trauma + k); }
   recenter(): void { this.panX = 0; this.panY = 0; this.zoom = 1; }
 
-  update(dt: number): void {
-    dt = Math.min(dt, 0.05);
-    const b = this.bounds;
+  /** Where the camera should end up: centre and width, inside the limits of the map. */
+  private goal(): [number, number, number] {
+    const b = this.bounds, S = this.safe;
     let w = clamp(this.tw / this.zoom, 26, Math.max(b.w * 1.25, 200));
     const maxH = b.h * 1.75;
     if (w / this.aspect > maxH) w = maxH * this.aspect;
-    let x = this.tx + this.panX, y = this.ty + this.panY;
+    const h = w / this.aspect;
+    let x = this.tx + this.panX, y = this.ty + this.panY + (S.t - S.b) / 2 * h;
     if (!this.free) {
-      const hw = w / 2, hh = w / this.aspect / 2;
-      const m = 26;
-      x = hw * 2 > b.w + m * 2 ? b.w / 2 : clamp(x, hw - m, b.w - hw + m);
-      y = Math.max(y, b.water - 7 + hh * (1 - this.inset * 0.6));
+      const hw = w / 2, m = 26;
+      x = w > b.w + m * 2 ? b.w / 2 : clamp(x, hw - m, b.w - hw + m);
+      y = Math.max(y, b.water - 7 + h / 2 - (S.b + (this.aspect < 1 ? 0.07 : 0)) * h);
     }
+    return [x, y, w];
+  }
+
+  update(dt: number): void {
+    dt = Math.min(dt, 0.05);
+    const [x, y, w] = this.goal();
     // Critically damped springs feel calm but never lag behind for long.
     const k = this.speed;
     const f = (p: number, v: number, t: number): [number, number] => { const a = k * k * (t - p) - 2 * k * v; v += a * dt; return [p + v * dt, v]; };
@@ -73,7 +80,7 @@ export class Rig {
     const amp = s * Math.min(3.2, this.w * 0.022);
     const dist = this.height / 2 / TAN;
     const ti = this.tilt * Math.PI / 180, ya = this.yaw * Math.PI / 180;
-    const cx = this.x + n(1) * amp, cy = this.y - this.inset * this.height * 0.32 + n(2) * amp;
+    const cx = this.x + n(1) * amp, cy = this.y + n(2) * amp;
     this.cam.position.set(cx + Math.sin(ya) * Math.cos(ti) * dist, cy + Math.sin(ti) * dist, Math.cos(ya) * Math.cos(ti) * dist);
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(cx, cy, 0);

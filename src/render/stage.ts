@@ -5,7 +5,7 @@ import type { ThemeId } from '../sim/types.ts';
 import { World } from '../sim/world.ts';
 import type { GameView } from './view.ts';
 
-const MID = 95;
+const MID = 95, G = 34;
 export type StageShot = 'home' | 'garage' | 'back';
 
 export class Stage {
@@ -17,6 +17,10 @@ export class Stage {
   private who = 0;
   private key = '';
   private idle = 3;
+  /** The part of the screen the home menu leaves free for the tanks, as shares of its height from the top. */
+  room: [number, number] = [0.14, 0.6];
+  /** How far each tank stands from the middle. */
+  sep = 9.4;
   constructor(view: GameView) { this.view = view; }
 
   /** Puts these two on the hill. A missing second player leaves the spot empty. */
@@ -25,9 +29,10 @@ export class Stage {
     if (!this.on || theme !== this.theme || v.world !== this.world) {
       this.theme = theme;
       const cfg = makeConfig({ mode: 'duel', map: 'apple', rules: { crates: 0, props: 0, wind: 1 }, mutators: [], seed: 25, slots: [me, p].map((q, i) => ({ ...slot(q.name, i, q.critter), paint: q.paint, hat: q.hat, trail: q.trail })) });
-      cfg.map = { type: 'flat', theme, w: MID * 2, h: 100, water: 10, stamps: [{ k: 'flat', x: MID, w: 60, y: 34 }] };
+      cfg.map = { type: 'flat', theme, w: MID * 2, h: 100, water: 10, stamps: [{ k: 'flat', x: MID, w: 168, y: G }] };
       const w = this.world = new World(cfg);
-      w.s.tanks.forEach((t, i) => { t.x = MID + (i ? 9.4 : -9.4); t.y = w.t.floor(t.x, 60) + t.r; t.sx = t.x; t.sy = t.y; t.face = i ? -1 : 1; t.aim = i ? 146 : 34; t.ground = true; });
+      w.s.tanks.forEach((t, i) => { t.face = i ? -1 : 1; t.aim = i ? 146 : 34; t.ground = true; });
+      this.space(v.rig.aspect < 1 ? 6.4 : 9.4);
       w.s.tanks[1].dead = !pal; w.s.wind = 2; w.events = [];
       v.cam.off = true; v.tags = false;
       v.load(w, false);
@@ -44,16 +49,21 @@ export class Stage {
   }
   private keyOf(a: Profile, b: Profile | null): string { return [a, b].map(p => (p ? [p.critter, p.paint, p.hat].join('/') : '-')).join('#'); }
 
+  private space(sep: number): void { this.sep = sep; const w = this.world!; w.s.tanks.forEach((t, i) => { t.x = t.sx = MID + (i ? sep : -sep); t.y = t.sy = w.t.floor(t.x, 60) + t.r; }); }
+  /** Where a tank's name goes on screen, 0..1. */
+  foot(i: number): { u: number; v: number } { return this.view.rig.toScreen(MID + (i ? this.sep : -this.sep), G); }
+
   /** home: both tanks. garage: close to one of them. back: a calm, wider view behind a full-screen menu. */
   set(shot: StageShot, who = 0): void { this.shot = shot; this.who = who; }
 
   frame(snap = false): void {
     if (!this.on || !this.world) return;
     const R = this.view.rig, w = this.world, g = w.t.floor(MID, 60), tall = R.aspect < 1;
-    let x = MID, wide = tall ? 34 : Math.max(44, 26 * R.aspect), up = 0.5;
-    if (this.shot === 'garage') { const t = w.s.tanks[this.who]; wide = tall ? 21 : 17 * R.aspect; x = t.x + (tall ? 0 : wide * 0.25); up = tall ? 0.29 : 0.6; }
+    if (this.sep !== (tall ? 6.4 : 9.4)) this.space(tall ? 6.4 : 9.4);
+    let x = MID, wide = 0, up = 0.5;
+    if (this.shot === 'garage') { const t = w.s.tanks[this.who]; wide = tall ? 22 : 17 * R.aspect; x = t.x + (tall ? 0 : wide * 0.25); up = tall ? 0.335 : 0.6; }
     else if (this.shot === 'back') { wide = tall ? 46 : Math.max(60, 36 * R.aspect); up = 0.62; }
-    else up = tall ? 0.44 : 0.56;
+    else { up = this.room[1]; wide = Math.max(this.sep * 2 + (tall ? 9 : 14), (tall ? 11 : 9.6) / Math.max(0.16, up - this.room[0]) * R.aspect); }
     // `up` is how far down the screen the ground line sits.
     const h = wide / R.aspect;
     R.look(x, g + h * (up - 0.5), wide, 5);

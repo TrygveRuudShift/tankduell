@@ -407,11 +407,12 @@ export class Session {
 
   // ------------------------------------------------------------ connection trouble
   drop(): void { this.lost = true; this.o.changed?.(); }
-  back(): void {
+  /** The other device is back. `blank` means it has lost the match, for example after a page reload. */
+  back(blank = false): void {
     this.lost = false;
     for (const [i, p] of this.world.s.players.entries()) if (this.covered.has(i)) { p.ai = 0; const t = this.world.s.tanks.find(k => k.slot === i && this.world.s.actors.includes(k.id)); if (t) t.brain = null; }
     this.covered.clear();
-    if (this.o.host) this.sendSnap();
+    if (this.o.host || blank) this.sendSnap();
     this.o.changed?.();
   }
   /** Slots a bot is minding until their owner returns. */

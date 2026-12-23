@@ -196,6 +196,8 @@ export class Scenery {
     };
     const sg = new THREE.PlaneGeometry(span, 260, 150, 40);
     sg.rotateX(-Math.PI / 2);
+    // Stretch the front rows far towards the viewer: tall screens look down over a lot of water.
+    { const P = sg.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i); if (z > 60) P.setZ(i, 60 + (z - 60) * 7); } }
     this.sea = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: this.seaU, vertexShader: SEA_VS, fragmentShader: SEA_FS, defines: { KIND: KIND_ID[theme.liquid.kind] }, transparent: true }));
     this.sea.position.set(W / 2, water, -30);
     this.sea.renderOrder = 2;

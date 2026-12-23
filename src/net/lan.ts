@@ -10,11 +10,12 @@ export async function lanInfo(): Promise<LanInfo | null> {
 
 type Ctl = { t: 'room'; code: string } | { t: 'peer' } | { t: 'gone' } | { t: 'err'; why: string } | { t: 'msg'; m: Msg };
 
-export function lanRoom(o: { code?: string; id: string; name: string; critter: string }): Promise<Room> {
-  const host = !o.code;
+/** Opens a room, or joins one by its code. `host` with a code takes back a room this player already hosts. */
+export function lanRoom(o: { code?: string; host?: boolean; id: string; name: string; critter: string }): Promise<Room> {
+  const host = o.host ?? !o.code;
   return new Promise((resolve, reject) => {
     let ws: WebSocket, peer: Peer | null = null, closed = false, tries = 0, done = false, timer = 0;
-    const room: Room = { code: o.code ?? '', host, url: '', onpeer: null, onstatus: null, close() { closed = true; clearTimeout(timer); ws?.close(); } };
+    const room: Room = { code: o.code ?? '', host, url: '', onpeer: null, onstatus: null, retry() { ws?.close(); }, close() { closed = true; clearTimeout(timer); ws?.close(); } };
     const drop = (): void => { if (peer) { peer.state = 'lost'; peer.onstate?.('lost'); peer = null; room.onstatus?.('lost'); } };
     const connect = (): void => {
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/lan/ws`);

@@ -40,7 +40,7 @@ export const VERSUS: ModeId[] = ['duel', 'showdown', 'boomball', 'king', 'rush',
 export interface OptionInfo { key: keyof Rules; label: string; values: { v: number | string; label: string }[] }
 const O = (key: keyof Rules, label: string, values: [number | string, string][]): OptionInfo => ({ key, label, values: values.map(([v, l]) => ({ v, label: l })) });
 export const OPTIONS: Record<string, OptionInfo> = Object.fromEntries([
-  O('rounds', 'Match length', [[1, 'One round'], [2, 'Best of 3'], [3, 'Best of 5']]),
+  O('rounds', 'Match length', [[1, '1 round'], [2, 'Best of 3'], [3, 'Best of 5']]),
   O('weapons', 'Weapons', [['hand', 'Toybox'], ['draft', 'Draft'], ['shop', 'Shop'], ['arsenal', 'Everything'], ['basic', 'Basics']]),
   O('squad', 'Tanks each', [[1, '1'], [2, '2'], [3, '3']]),
   O('hp', 'Health', [[60, 'Low'], [100, 'Normal'], [150, 'High']]),

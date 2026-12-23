@@ -25,10 +25,14 @@ export class Tally {
   used: Record<number, Record<string, number>> = {};
   past: Stats[] = [];
   ticks = 0;
-  private hits: number[] = [];
+  /** Shots that hurt an enemy, per player. The simulation only counts shots. */
+  hits: number[] = [];
+  private seen: number[] = []; private open: boolean[] = [];
 
   /** Call for every event, right after the step that produced it. */
   event(e: Ev, w: World): void {
+    if (e.e === 'shot') { const s = w.tank(e.id)?.slot ?? -1, n = s >= 0 ? w.s.players[s].stats.shots : 0; if (s >= 0 && n !== (this.seen[s] ?? 0)) { this.seen[s] = n; this.open[s] = true; } }
+    if (e.e === 'hurt' && e.slot >= 0 && this.open[e.slot] && w.s.players[e.slot] && w.tank(e.id)?.team !== w.s.players[e.slot].team) { this.open[e.slot] = false; this.hits[e.slot] = (this.hits[e.slot] ?? 0) + 1; }
     if (e.e === 'shot') { const s = w.tank(e.id)?.slot ?? -1; if (s >= 0) (this.used[s] ??= {})[e.w] = (this.used[s]?.[e.w] ?? 0) + 1; }
     if (e.e === 'ko' || e.e === 'drown') {
       const t = w.tank(e.id), by = e.e === 'ko' ? e.slot : t?.hitBy ?? -1;
@@ -44,7 +48,7 @@ export class Tally {
   round(w: World): void {
     w.s.players.forEach((p, i) => { const a = this.past[i]; if (!a) { this.past[i] = { ...p.stats }; return; } for (const k of SUM) a[k] += p.stats[k]; for (const k of MAX) a[k] = Math.max(a[k], p.stats[k]); });
     this.ticks += w.s.tick;
-    this.hits.length = 0;
+    this.seen = []; this.open = [];
   }
 }
 
@@ -52,7 +56,7 @@ export function buildReport(cfg: MatchConfig, w: World, tally: Tally, o: { wins:
   const s = w.s, mode = cfg.mode;
   const players = s.players.map((p, i): ReportPlayer => {
     const used = Object.entries(tally.used[i] ?? {}).filter(([k]) => WEAPONS[k]).sort((a, b) => b[1] - a[1]);
-    return { slot: i, name: p.name, team: p.team, critter: p.critter, hat: p.hat, ai: p.ai, score: p.score, hp: Math.max(0, ...s.tanks.filter(t => t.slot === i && !t.dead).map(t => Math.ceil(t.hp))), stats: tally.past[i] ?? p.stats, fav: used[0]?.[0] ?? 'pea' };
+    return { slot: i, name: p.name, team: p.team, critter: p.critter, hat: p.hat, ai: p.ai, score: p.score, hp: Math.max(0, ...s.tanks.filter(t => t.slot === i && !t.dead).map(t => Math.ceil(t.hp))), stats: { ...(tally.past[i] ?? p.stats), hits: tally.hits[i] ?? 0 }, fav: used[0]?.[0] ?? 'pea' };
   });
   const r: Report = {
     mode, versus: VERSUS.includes(mode), coop: w.coop, friend: o.friend, bossRush: cfg.mission === 'bossrush', winner: o.winner, reason: s.reason, wins: o.wins, score: s.score.slice(0, 2), round: o.round,

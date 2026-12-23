@@ -1,6 +1,6 @@
 /** Menu screens. The 3D stage shows through behind them. */
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { audio } from '../audio/audio.ts';
 import { ACHIEVEMENTS } from '../data/achievements.ts';
 import { TRAILS } from '../data/cosmetics.ts';
@@ -24,7 +24,7 @@ import { G } from './glyphs.tsx';
 const bg = (f: string): Style => ({ backgroundImage: `url(/art/${f}.webp)` });
 
 // ---------------------------------------------------------------- title
-export function Logo(): JSX.Element { return <div class="logo"><b aria-label="Tankduell">{[...'TANKDUELL'].map((c, i) => <i key={i} style={{ animationDelay: `${i * 0.05}s` }}>{c}</i>)}</b><em>Critters. Cannons. Craters.</em></div>; }
+export function Logo({ small }: { small?: boolean }): JSX.Element { return <div class={`logo${small ? ' small' : ''}`}><b aria-label="Tankduell">{[...'TANKDUELL'].map((c, i) => <i key={i} style={{ animationDelay: `${i * 0.05}s` }}>{c}</i>)}</b>{!small && <em>Critters. Cannons. Craters.</em>}</div>; }
 export function Title(): JSX.Element {
   const app = useApp();
   return <button type="button" class="screen title tap" onClick={() => { audio.ui('start'); app.enter(); }}><Logo /><span class="press">{app.controls.touch ? 'Tap to play' : 'Click to play'}</span></button>;
@@ -35,12 +35,15 @@ function Badge(): JSX.Element {
   const l = levelAt(save.xp), a = xpFor(l), b = xpFor(l + 1);
   return <div class="badge"><span class="lv d">{l}</span><div><b class="d">{rankName(l)}</b><i><u style={{ width: `${((save.xp - a) / (b - a)) * 100}%` }} /></i></div></div>;
 }
-/** Name plates that follow the tanks on the stage. */
+/** Name plates that follow the tanks on the stage. They also tell the stage how much room there is. */
 function Plates(): JSX.Element {
   const app = useApp(), a = useRef<HTMLDivElement>(null), b = useRef<HTMLDivElement>(null);
+  const measure = (): void => { const q = (s: string): DOMRect | undefined => document.querySelector(s)?.getBoundingClientRect(), H = innerHeight, t = q('.home .roof'), f = q('.home .tiles'); if (t && f) app.stage.room = [t.bottom / H, (f.top - Math.max(a.current?.offsetHeight ?? 0, b.current?.offsetHeight ?? 0) - 6) / H]; };
+  useLayoutEffect(measure);
   useEffect(() => {
-    app.hudFrame = () => { const W = innerWidth, H = innerHeight; for (const [r, i] of [[a, 0], [b, 1]] as const) { const e = r.current; if (!e) continue; const s = app.view.rig.toScreen(95 + (i ? 9.4 : -9.4), 34 - 1.2); e.style.left = `${s.u * W}px`; e.style.top = `${s.v * H}px`; } };
-    return () => { app.hudFrame = null; };
+    app.hudFrame = () => { const W = innerWidth, H = innerHeight; for (const [r, i] of [[a, 0], [b, 1]] as const) if (r.current) { const s = app.stage.foot(i); r.current.style.transform = `translate(${(s.u * W).toFixed(1)}px, ${(s.v * H).toFixed(1)}px) translateX(-50%)`; } };
+    addEventListener('resize', measure);
+    return () => { app.hudFrame = null; removeEventListener('resize', measure); };
   }, []);
   const p = app.pal, rtt = Math.round(app.link.peer?.rtt ?? 0);
   return <>
@@ -53,9 +56,9 @@ export function Home(): JSX.Element {
   const app = useApp(), set = app.guest ? app.hostSet : null;
   const tile = ({ id, name, sub, color, pic, run }: { id: string; name: string; sub: string; color: string; pic: string; run: () => void }): JSX.Element => <button key={id} type="button" class="tile" style={{ '--c': color } as Style} onClick={() => { audio.ui('tap'); run(); }}><span class="pic" style={bg(pic)} /><span class="cap"><b>{name}</b><span>{sub}</span></span></button>;
   return <div class="screen home">
-    <div class="top"><Badge /><span class="pill"><Coins n={save.coins} /></span><div class="grow" />
-      {!save.seen.camp && <Btn class="green" g="star" onTap={() => app.startTutorial()}>Boot Camp</Btn>}
-      <Btn class="cream" g="star" label="Trophies" onTap={() => app.go('trophies')} /><Btn class="cream" g="gear" label="Settings" onTap={() => app.go('settings')} />
+    <div class="roof">
+      <div class="top"><Badge /><span class="pill"><Coins n={save.coins} /></span><div class="grow" /><Btn class="cream" g="star" label="Trophies" onTap={() => app.go('trophies')} /><Btn class="cream" g="gear" label="Settings" onTap={() => app.go('settings')} /></div>
+      <div class="mark"><Logo small />{!save.seen.camp && <Btn class="green pulse" g="star" onTap={() => app.startTutorial()}>New here? Boot Camp</Btn>}</div>
     </div>
     <Plates />
     <div class="grow" />
@@ -127,8 +130,7 @@ export function Campaign(): JSX.Element {
   const app = useApp(), c = app.camp, W = WORLDS[c.world], list = MISSIONS.filter(m => m.world === c.world), sel = list.find(m => m.id === c.mission) ?? list.find(m => !save.stars[m.id] && missionOpen(m.id)) ?? list[0], open = missionOpen(sel.id) || app.guest;
   const count = new Map<string, number>(); for (const [u] of sel.enemies) count.set(u, (count.get(u) ?? 0) + 1);
   return <div class="screen dim">
-    <Top title="Campaign" onBack={() => app.back()}><span class="pill"><Stars n={1} of={1} />{totalStars()} / 75</span><Btn class="teal" g="gear" onTap={() => { app.garageWho = 0; tabMem = 'work'; app.go('garage'); }}>Workshop</Btn></Top>
-    <div class="tabs worlds">{WORLDS.map(w => { const ok = missionOpen(`${w.id + 1}-1`); return <Chip key={w.id} on={w.id === c.world} disabled={!ok && !app.guest} onTap={() => { c.world = w.id; c.mission = ''; app.keepSetup(); }}>{w.name}</Chip>; })}</div>
+    <Top title="Campaign" onBack={() => app.back()}><div class="tabs worlds">{WORLDS.map(w => { const ok = missionOpen(`${w.id + 1}-1`); return <Chip key={w.id} on={w.id === c.world} disabled={!ok && !app.guest} onTap={() => { c.world = w.id; c.mission = ''; app.keepSetup(); }}>{w.name}</Chip>; })}</div><span class="pill"><Stars n={1} of={1} />{totalStars()} / 75</span><Btn class="teal" g="gear" label="Workshop" onTap={() => { app.garageWho = 0; tabMem = 'work'; app.go('garage'); }} /></Top>
     <div class="split camp">
       <div class="world" style={bg(`map-${ART[c.world]}`)}>
         <svg class="path" viewBox="0 0 100 100" preserveAspectRatio="none"><path d={`M${SPOT.map(p => p.join(' ')).join(' L')}`} vector-effect="non-scaling-stroke" /></svg>
@@ -154,8 +156,8 @@ export function Stand(): JSX.Element {
   const app = useApp(), s = app.stand, d = dailyChoice(today()), done = save.best.daily === today();
   const kind = ({ id, name, text, icon, best }: { id: typeof s.kind; name: string; text: string; icon: string; best: string }): JSX.Element => <button type="button" class={`choice${s.kind === id ? ' on' : ''}`} onClick={() => { audio.ui('tap'); s.kind = id; app.bump(); }}><Ic id={icon} s="4rem" /><span class="grow"><b>{name}</b><span>{text}</span></span><span class="pill">{best}</span></button>;
   return <div class="screen dim">
-    <Top title="Last Stand" onBack={() => app.back()}><Btn class="teal" g="gear" onTap={() => { app.garageWho = 0; tabMem = 'work'; app.go('garage'); }}>Workshop</Btn></Top>
-    <div class="split">
+    <Top title="Last Stand" onBack={() => app.back()}><Btn class="teal tight" g="gear" onTap={() => { app.garageWho = 0; tabMem = 'work'; app.go('garage'); }}>Workshop</Btn></Top>
+    <div class="split stand">
       <div class="scroll col">
         {kind({ id: 'endless', name: 'Endless', text: 'Wave after wave. A boss every fifth. Pick an upgrade after each one.', icon: 'shield', best: save.best.wave ? `Wave ${save.best.wave}` : 'New' })}
         {kind({ id: 'rush', name: 'Boss Rush', text: 'All five bosses in a row, each on its home turf.', icon: 'crown', best: save.best.bossRush ? `${save.best.bossRush} of 5` : 'New' })}
@@ -276,7 +278,7 @@ export function Trophies(): JSX.Element {
   return <div class="screen dim">
     <Top title="Trophies" onBack={() => app.back()}><span class="pill"><Ic id="trophy" s="1.6rem" />{got} / {ACHIEVEMENTS.length}</span></Top>
     <div class="split tro">
-      <div class="scroll tgrid">{ACHIEVEMENTS.map(a => { const ok = !!save.ach[a.id]; return <div key={a.id} class={`tr${ok ? ' ok' : ''}`}><Ic id={ok ? a.icon : 'lock'} s="3.2rem" /><span class="grow"><b>{a.name}</b><span>{a.desc}</span></span>{!ok && <Coins n={a.coins} />}</div>; })}</div>
+      <div class="scroll tgrid">{ACHIEVEMENTS.map(a => { const ok = !!save.ach[a.id]; return <div key={a.id} class={`tr${ok ? ' ok' : ''}`}><Ic id={a.icon} s="3.2rem" /><span class="grow"><b>{a.name}</b><span>{a.desc}</span></span>{!ok && <Coins n={a.coins} />}</div>; })}</div>
       <div class="scroll col">
         <div class="tin col"><span class="ttl">Rivals</span>{r.length ? r.slice(0, 8).map(q => <div key={q.name} class="riv"><Po id={q.critter} s="3rem" /><b class="grow d">{q.name}</b><span class="d"><i style={{ color: TEAMS[0].deep }}>{q.w}</i> : <i style={{ color: TEAMS[1].deep }}>{q.l}</i></span></div>) : <p class="sub">Play a friend and the score is kept here. Forever.</p>}</div>
         <div class="tin col"><span class="ttl">Service record</span>{([['Matches', s.played], ['Wins', s.won], ['Knockouts', s.kos], ['Damage dealt', s.dmg], ['Shots fired', s.shots], ['Time in the tank', `${Math.floor(s.secs / 3600)} h ${Math.floor((s.secs % 3600) / 60)} min`]] as const).map(([k, v]) => <div key={k} class="row sp"><span>{k}</span><b class="d">{v}</b></div>)}</div>

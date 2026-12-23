@@ -8,6 +8,7 @@ import { MODE, OPTIONS, VERSUS } from '../data/modes.ts';
 import { UNITS } from '../data/units.ts';
 import { WEAPONS } from '../data/weapons.ts';
 import { dailyChoice, rulesFor, type MatchChoice } from '../game/config.ts';
+import { predictMove } from '../game/predict.ts';
 import { cleanName, keep, loadSave, save, settle, slotFor, type Payout, type Profile } from '../game/progress.ts';
 import type { Report } from '../game/report.ts';
 import { Session } from '../game/session.ts';
@@ -15,7 +16,7 @@ import { Tutor } from '../game/tutor.ts';
 import { Controls, type Action } from '../input/controls.ts';
 import { lanInfo, lanRoom, type LanInfo } from '../net/lan.ts';
 import { Link } from '../net/link.ts';
-import type { LobbyMsg } from '../net/peer.ts';
+import type { LobbyMsg, Tagged } from '../net/peer.ts';
 import { Gfx } from '../render/gfx.ts';
 import { Stage } from '../render/stage.ts';
 import { GameView } from '../render/view.ts';
@@ -49,7 +50,7 @@ export class App {
   party: PartyKind = 'none';
   botLevel = 2;
   botCritter = 'penguin';
-  link = new Link(() => ({ id: save.id, p: save.me, up: save.up, playing: !!this.session && this.session.stage !== 'over' }));
+  link = new Link(() => ({ id: this.netId, p: save.me, up: save.up, playing: !!this.session && this.session.stage !== 'over' }));
   sheet: Sheet | null = null;
   /** Where to go once a second player has been found. */
   private after: (() => void) | null = null;
@@ -79,6 +80,7 @@ export class App {
   shopCart: Record<number, Record<string, number>> = {};
   shopFor = 0;
   waitT = 0;
+  lastSec = -1;
   private subs = new Set<() => void>();
   private queued = false;
   private last = 0;
@@ -102,7 +104,8 @@ export class App {
     const app = this;
     this.controls = new Controls(world, {
       get session() { return app.session; }, view: this.view, get opt() { return save.opt; }, get busy() { return app.busy; },
-      act: a => this.act(a), aimed: () => this.bumpAim(), clicked: k => { audio.ui(k === 'aim' ? 'tick' : k === 'weapon' ? 'tick' : k === 'no' ? 'no' : ''); if (k !== 'no') this.tutor?.did(k); this.seen(k); },
+      act: a => this.act(a), aimed: () => this.bumpAim(), planMove: (d, j) => this.planMove(d, j),
+      clicked: k => { if (k === 'weapon' || k === 'no') audio.ui(k === 'no' ? 'no' : 'tick'); if (k === 'fire') this.remember(); this.seen(k); if (k === 'weapon') this.bump(); },
     });
     this.applyOptions();
     this.gfx.onTier = () => { this.view.rebuild(); };
@@ -113,19 +116,19 @@ export class App {
     for (const k of ['pointerdown', 'keydown', 'touchend']) addEventListener(k, wake, { capture: true, passive: true });
     this.link.onchange = () => this.bump();
     this.link.onlobby = m => this.lobby(m);
-    this.link.onmatch = m => this.session?.receive(m);
+    this.link.onmatch = m => { if (this.session) this.session.receive(m); else if (m.k === 'snap') void this.rejoin(m); };
     this.link.onjoin = again => this.joined(again);
     this.link.onlost = () => { this.waitT = 0; this.session?.drop(); };
     this.startAttract();
     requestAnimationFrame(t => this.loop(t));
     void lanInfo().then(i => { this.lan = i; this.bump(); });
-    const code = new URLSearchParams(location.search).get('join');
+    const code = new URLSearchParams(location.search).get('join'), old = this.oldRoom();
     if (code) { history.replaceState(null, '', location.pathname); this.enter(); void this.join(code); }
+    else if (old) { this.enter(); this.toast('You were in a room with a friend.', 'heart', { label: 'Go back in', run: () => { if (!old.host) void this.join(old.code); else { this.go('together'); void (old.via === 'lan' ? this.hostLan(old.code) : this.hostOnline(old.code)); } } }); }
   }
   private resize(): void {
     const w = innerWidth, h = innerHeight;
     this.gfx.resize(w, h);
-    this.view.rig.inset = w < h ? 0.3 : 0;
     this.bump();
   }
   applyOptions(): void {
@@ -200,6 +203,7 @@ export class App {
       case 'arsenal': if (this.session?.actor) this.open(this.sheet === 'arsenal' ? null : 'arsenal'); break;
       case 'emote': this.open(this.sheet === 'emote' ? null : 'emote'); break;
       case 'camera': this.camera(); break;
+      case 'lock': this.lock(); break;
       case 'mute': this.muted = !this.muted; this.applyOptions(); this.toast(this.muted ? 'Sound off' : 'Sound on'); break;
     }
   }
@@ -263,20 +267,21 @@ export class App {
   }
   private suggest(b: Omit<MatchChoice, 'slots'>): void { this.link.send({ k: 'idea', mode: b.mode, map: b.map, mission: b.mission }); this.toast(`Suggested to ${this.link.them?.p.name ?? 'your friend'}`, 'heart'); }
 
-  private async run(choice: MatchChoice): Promise<void> {
+  private async run(choice: MatchChoice, intro = true): Promise<void> {
     if (this.curtain) return;
     await this.cover(() => {
       this.attract = null; this.stage.leave();
       const net = this.party === 'net' && choice.mode !== 'tutorial', local = net ? [this.mySlot] : choice.slots.map((s, i) => (s.ai ? -1 : i)).filter(i => i >= 0);
       if (this.screen !== 'match') this.trail.push(this.screen);
-      this.screen = 'match'; this.sheet = null; this.payout = null; this.results = false; this.again = { me: false, them: false }; this.ideas = null; this.talk = null; this.peek = -1; this.banners = []; this.banner = null; this.fresh.clear(); this.shopCart = {}; this.shopFor = local[0]; this.waitT = 0;
+      this.screen = 'match'; this.sheet = null; this.payout = null; this.results = false; this.again = { me: false, them: false }; this.ideas = null; this.talk = null; this.peek = -1; this.banners = []; this.banner = null; this.fresh.clear(); this.shopCart = {}; this.shopFor = local[0]; this.waitT = 0; this.recent = {}; this.betweenT = 0; this.planSeen = -1; this.planning = { slot: -1, mv: 0, jump: false, left: -1 };
       this.view.cam.mode = 'auto'; this.view.tags = true;
       this.session = new Session({ choice, local, host: !net || this.link.host, peer: net ? this.link.peer : null, view: this.view, friend: this.party === 'net' || this.party === 'local', events: (e, w) => this.events(e, w), changed: () => this.changed(), finished: r => this.finished(r) });
       this.tutor = choice.mode === 'tutorial' ? new Tutor(this) : null;
       this.session.start();
       this.stats0 = 0;
       const m = choice.mission ? MISSION[choice.mission] : null;
-      if (m) { this.speak(m.intro, true, () => { if (this.session) this.session.hold = false; }); this.session.hold = true; }
+      if (!intro) { /* straight back into the action */ }
+      else if (m) { this.speak(m.intro, true, () => { if (this.session) this.session.hold = false; }); this.session.hold = true; }
       else this.say(choice.bossRush ? 'Boss Rush' : MODE[choice.mode].name, choice.bossRush ? 'Five bosses. No breaks.' : MODE[choice.mode].tag, MODE[choice.mode].color);
       audio.music(choice.mode === 'horde' ? (choice.bossRush ? 'boss' : this.session.world.s.cfg.map.theme) : this.session.world.s.cfg.map.theme);
       this.tutor?.begin();
@@ -295,15 +300,40 @@ export class App {
   private changed(): void {
     const s = this.session;
     if (s) {
+      if (s.planSlot !== this.planning.slot) this.planning = { slot: s.planSlot, mv: 0, jump: false, left: s.planSlot >= 0 && s.rules.turn > 0 ? s.rules.turn : -1 };
       // On a shared screen, Showdown plans are made one at a time behind a "pass the device" card.
       if (s.local.size > 1 && s.world.s.barrier?.kind === 'plan') { const p = s.planSlot; if (p >= 0 && p !== this.planSeen) this.peek = p; } else { this.peek = -1; this.planSeen = -1; }
-      if (s.stage === 'between' && s.net === false && s.rules.weapons !== 'shop' && this.betweenT <= 0) this.betweenT = 4.2;
+      if (s.stage === 'between' && s.rules.weapons !== 'shop' && this.betweenT <= 0 && ![...s.local].every(k => s.ready.has(k))) this.betweenT = s.choice.mode === 'golf' ? 6 : 4.5;
     }
     this.bump();
   }
   planSeen = -1;
   betweenT = 0;
+  /** The privacy card has been dismissed: this player is looking at the screen now. */
   ready(): void { this.planSeen = this.peek; this.peek = -1; this.bump(); }
+
+  /** Showdown plan being made on this device. `left` is in seconds, -1 for no limit. */
+  planning = { slot: -1, mv: 0, jump: false, left: -1 };
+  private planAt = 0; private planDirty = false;
+  planMove(d: number, jump: boolean): void {
+    const p = this.planning;
+    if (jump) { p.jump = !p.jump; audio.ui('tick'); }
+    p.mv = Math.max(-1, Math.min(1, p.mv + d));
+    this.planDirty = true;
+    if (jump || !d) this.replan();
+  }
+  /** Shows where the planned move would end. */
+  replan(): void { const s = this.session, p = this.planning; if (!s || s.planSlot < 0) return; const a = s.aim[s.planSlot]; if (a) a.from = predictMove(s.world, s.planSlot, Math.abs(p.mv) < 0.05 ? 0 : p.mv, p.jump ? 1 : 0); this.planAt = performance.now(); this.planDirty = false; this.bump(); }
+  lock(): void {
+    const s = this.session, p = this.planning; if (!s || s.planSlot < 0 || this.peek >= 0) return;
+    const slot = s.planSlot, a = s.aim[slot];
+    if (a) { a.from = null; this.view.aims.delete(a.id); }
+    this.remember(); this.seen('plan'); audio.ui('lock');
+    s.plan(slot, Math.abs(p.mv) < 0.05 ? 0 : p.mv, p.jump ? 1 : 0);
+  }
+  /** Weapons each player used lately, so big arsenals show the useful ones first. */
+  recent: Record<number, string[]> = {};
+  private remember(): void { const s = this.session, t = s?.actor, a = s?.cur; if (!t || !a || a.w.startsWith('u_')) return; this.recent[t.slot] = [a.w, ...(this.recent[t.slot] ?? []).filter(k => k !== a.w)].slice(0, 12); }
 
   nameOf(slot: number): string { return this.session?.world.s.players[slot]?.name ?? ''; }
   private who(slot: number): string { const s = this.session!; return s.net && s.local.has(slot) ? 'Your turn!' : `${this.nameOf(slot)}'s turn`; }
@@ -357,7 +387,7 @@ export class App {
 
   private finished(r: Report): void {
     const s = this.session!, me = s.choice.slots[this.mySlot], other = s.choice.slots[1 - this.mySlot];
-    const rival = this.party === 'net' && this.link.them ? { id: this.link.them.id, name: this.link.them.p.name, critter: other?.critter ?? 'fox' } : this.party === 'local' && other ? { id: `local:${other.name}`, name: other.name, critter: other.critter } : undefined;
+    const rival = this.party === 'net' && this.link.them ? { id: this.link.them.id.split('-')[0], name: this.link.them.p.name, critter: other?.critter ?? 'fox' } : this.party === 'local' && other ? { id: `local:${other.name}`, name: other.name, critter: other.critter } : undefined;
     void me;
     this.payout = settle(r, this.mySlot, rival);
     if (r.mode === 'tutorial') save.seen.camp = 1;
@@ -373,8 +403,13 @@ export class App {
     this.bannerT -= dt;
     if (this.bannerT <= 0 && (this.banner || this.banners.length)) { this.banner = this.banners.shift() ?? null; this.bannerT = this.banner ? 1.5 : 0; this.bump(); }
     if (this.talk && !this.talk.hold && (this.talk.until -= dt) <= 0) this.nextLine();
-    if (this.betweenT > 0 && (this.betweenT -= dt) <= 0) s.next();
+    if (this.betweenT > 0 && (this.betweenT -= dt) <= 0) this.nextRound();
     this.tutor?.frame(dt);
+    const p = this.planning;
+    if (s.planSlot >= 0 && this.peek < 0) {
+      if (this.planDirty && performance.now() - this.planAt > 70) this.replan();
+      if (p.left > 0 && !s.paused && (p.left -= dt) <= 0) { p.left = -1; this.lock(); }
+    }
     const was = this.waitT;
     this.waitT = s.net && (s.lost || (s.waiting > 1.2 && s.world.s.phase !== 'barrier')) ? this.waitT + dt : 0;
     if ((was > 0) !== (this.waitT > 0) || (was < 10 && this.waitT >= 10)) this.bump();
@@ -383,6 +418,9 @@ export class App {
   /** Aim changes many times a second; the readouts update in the frame loop and the rest a few times a second. */
   private bumpAim(): void { const n = performance.now(); if (n - this.aimT > 200) { this.aimT = n; this.tutor?.aimed(); } }
   seen(k: string): void { if (k && !save.seen[k]) { save.seen[k] = 1; keep(); this.bump(); } }
+
+  /** Everyone on this device is ready for the next round. */
+  nextRound(): void { this.betweenT = 0; this.session?.next(this.shopCart); this.shopCart = {}; this.shopFor = [...this.session!.local][0]; }
 
   // ------------------------------------------------------------ after a match
   rematch(): void {
@@ -400,18 +438,33 @@ export class App {
   }
 
   // ------------------------------------------------------------ playing on two devices
-  async hostLan(): Promise<void> { await this.link.open('lan', () => lanRoom({ id: save.id, name: save.me.name, critter: save.me.critter }), false); }
-  async hostOnline(): Promise<void> { await this.link.open('online', async () => (await import('../net/online.ts')).hostOnline({ id: save.id, name: save.me.name, critter: save.me.critter }), false); }
+  private get card(): { id: string; name: string; critter: string } { return { id: this.netId, name: save.me.name, critter: save.me.critter }; }
+  /** One id per tab, so two tabs in the same browser can play each other. It survives a reload. */
+  private get netId(): string { try { const k = 'tankduell.tab', v = sessionStorage.getItem(k) ?? Math.random().toString(36).slice(2, 7); sessionStorage.setItem(k, v); return `${save.id}-${v}`; } catch { return save.id; } }
+  async hostLan(code = ''): Promise<void> { await this.link.open('lan', () => lanRoom({ ...this.card, code, host: true }), false); this.noteRoom(); }
+  async hostOnline(code = ''): Promise<void> { const me = this.card; await this.link.open('online', async () => (await import('../net/online.ts')).hostOnline(me, code), false); this.noteRoom(); }
+  /** Remembers the room for a while, so a reloaded page can get back in. */
+  private noteRoom(): void { try { const r = this.link.room; if (r) sessionStorage.setItem('tankduell.room', JSON.stringify({ code: r.code, host: r.host, via: this.link.via, t: Date.now() })); } catch { /* fine */ } }
+  private oldRoom(): { code: string; host: boolean; via: string } | null { try { const o = JSON.parse(sessionStorage.getItem('tankduell.room') ?? 'null'); return o && Date.now() - o.t < 15 * 60_000 ? o : null; } catch { return null; } }
+  private forgetRoom(): void { try { sessionStorage.removeItem('tankduell.room'); } catch { /* fine */ } }
   /** Four letters are a Wi-Fi room, five an internet one. */
   async join(raw: string): Promise<void> {
     const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (this.screen !== 'together') this.go('together');
-    if (code.length === 4) { await this.link.open('lan', () => lanRoom({ code, id: save.id, name: save.me.name, critter: save.me.critter }), true); return; }
-    await this.link.open('online', async () => (await import('../net/online.ts')).joinOnline(code, { id: save.id, name: save.me.name, critter: save.me.critter }), true);
+    const me = this.card;
+    if (code.length === 4) await this.link.open('lan', () => lanRoom({ ...me, code, host: false }), true);
+    else await this.link.open('online', async () => (await import('../net/online.ts')).joinOnline(code, me), true);
+    this.noteRoom();
+  }
+  /** We came back to a match that is still running on the other device. */
+  private async rejoin(m: Extract<Tagged, { k: 'snap' }>): Promise<void> {
+    this.party = 'net';
+    await this.run(m.choice, false);
+    this.session?.adopt(m);
   }
   private joined(again: boolean): void {
     this.party = 'net';
-    if (this.session && this.session.o.peer !== undefined && again && this.session.net) { this.session.o.peer = this.link.peer; this.session.back(); this.toast(`${this.link.them?.p.name} is back!`, 'heart'); this.waitT = 0; return; }
+    if (this.session && again && this.session.net) { this.session.o.peer = this.link.peer; this.session.back(!this.link.them?.playing); this.toast(`${this.link.them?.p.name} is back!`, 'heart'); this.waitT = 0; return; }
     audio.ui('join');
     this.toast(`${this.link.them?.p.name} joined!`, 'heart');
     if (this.session) return;
@@ -436,14 +489,14 @@ export class App {
       }
       case 'again': this.again.them = true; if (this.again.me && this.link.host && this.session) this.relaunch(); else if (this.session?.stage === 'over') this.toast(`${name} wants a rematch!`, 'heart'); break;
       case 'menu': if (this.session) { this.toast(`${name} went back to the menu`); this.quit(false); } break;
-      case 'bye': this.toast('Your friend left'); if (this.party === 'net') { this.party = 'none'; if (this.session) this.quit(false); else this.refreshStage(); } break;
+      case 'bye': this.forgetRoom(); this.toast('Your friend left'); if (this.party === 'net') { this.party = 'none'; if (this.session) this.quit(false); else this.refreshStage(); } break;
       default: break;
     }
     this.bump();
   }
   /** Lets a bot take over for someone who dropped out. */
   coverForThem(): void { this.session?.cover(3); this.waitT = 0; if (this.session) this.session.lost = true; this.toast('A bot is filling in until they are back', 'robot'); this.bump(); }
-  leaveParty(): void { this.link.close(); this.setParty('none'); }
+  leaveParty(): void { this.link.close(); this.forgetRoom(); this.setParty('none'); }
 
   // ------------------------------------------------------------ profile
   setProfile(who: number, p: Partial<Profile>): void { const t = who ? save.pal : save.me; Object.assign(t, p); if (p.name !== undefined) t.name = cleanName(p.name, who ? 'Player 2' : 'Player 1'); keep(); this.refreshStage(); if (!who && this.link.joined) this.link.tellMe(); this.bump(); }
