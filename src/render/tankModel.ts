@@ -1,11 +1,8 @@
 /** The hero tank: tracks that roll, a turret with a critter in the hatch, and springs that make everything wobble. */
 import * as THREE from 'three';
 import { bodyModel, eyeMesh, hatModel, headModel, pawModel, type EyeU, type Mood } from './critterModel.ts';
-import { Kit, type V3 } from './kit.ts';
+import { cached, Kit, type V3 } from './kit.ts';
 import { setPaint, toyMat, toyU, type ToyU } from './toy.ts';
-
-const cache = new Map<string, THREE.BufferGeometry>();
-export function cached(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry { let g = cache.get(key); if (!g) cache.set(key, (g = make())); return g; }
 
 const STEEL = '#565d6e', DARK = '#30343f', CREAM = '#fff3df';
 

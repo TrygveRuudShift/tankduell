@@ -1,8 +1,8 @@
 /** The Rust Legion: kitchen appliances with a grudge, and five bosses. Same interface as the hero tanks. */
 import * as THREE from 'three';
 import { UNITS } from '../data/units.ts';
-import { Kit, type V3 } from './kit.ts';
-import { belt, cached, join, type RigInput } from './tankModel.ts';
+import { cached, Kit, type V3 } from './kit.ts';
+import { belt, join, type RigInput } from './tankModel.ts';
 import { toyMat, toyU, type ToyU } from './toy.ts';
 
 type Build = (k: Kit) => void;
@@ -101,9 +101,12 @@ const SPEC: Record<string, Spec> = {
   b_scorp: {
     body: k => {
       k.ball(2.4, { c: '#a83a4a', r: 0.35, m: 0.35, at: [0.2, -0.6, 0], s: [1.25, 0.72, 0.95] }); for (let i = 0; i < 4; i++) k.torus(1.9 - i * 0.2, 0.26, { c: '#7a2536', r: 0.4, m: 0.4, at: [-0.4 - i * 0.95, -0.4 + i * 0.16, 0], rot: [0, 90, 0], s: [1, 0.75, 1] });
-      k.ball(1.5, { c: '#c04a55', r: 0.35, m: 0.35, at: [2.6, -0.5, 0], s: [1.1, 0.8, 1.1] }); k.box(1.7, 0.5, 0.3, { c: '#15171f', r: 0.4, at: [3.0, -0.2, 1.28] }); for (const x of [2.6, 3.4]) k.ball(0.26, { c: '#7dff6a', r: 0.2, e: 1, at: [x, -0.2, 1.42] }); k.both(s => { k.cone(0.24, 0.9, { c: CREAM, r: 0.4, at: [4.1, -1.2, 0.45 * s], rot: [0, 0, 200] }); });
+      k.ball(1.5, { c: '#c04a55', r: 0.35, m: 0.35, at: [2.6, -0.5, 0], s: [1.1, 0.8, 1.1] }); 
+      // Eyes on stalks: the front legs would hide them anywhere lower.
+      for (const [x, z, y] of [[2.5, 0.75, 1.75], [3.75, 0.55, 1.45]] as V3[]) { k.cyl(0.2, 0.3, 1.7, { c: '#8a2d3e', r: 0.4, m: 0.4, at: [x - 0.05, y - 1.0, z * 0.8] }); k.ball(0.68, { c: '#c04a55', r: 0.35, m: 0.35, at: [x, y, z - 0.12] }); k.ball(0.56, { c: '#15171f', r: 0.3, at: [x + 0.08, y - 0.02, z + 0.18] }); k.ball(0.36, { c: '#7dff6a', r: 0.2, e: 1, at: [x + 0.14, y - 0.04, z + 0.5] }); }
+      k.box(1.15, 0.28, 0.62, { c: '#5a1a28', r: 0.4, at: [2.6, 2.22, 1.0], rot: [0, 0, -24], round: 0.1 }); k.box(1.05, 0.28, 0.62, { c: '#5a1a28', r: 0.4, at: [3.7, 1.92, 0.8], rot: [0, 0, 22], round: 0.1 }); k.both(s => { k.cone(0.24, 0.9, { c: CREAM, r: 0.4, at: [4.1, -1.2, 0.45 * s], rot: [0, 0, 200] }); });
       // Tail: segments that curl up and over.
-      const T: V3[] = [[-2.8, 0.2, 0], [-4.4, 1.5, 0], [-4.9, 3.6, 0], [-3.9, 5.6, 0], [-1.8, 6.9, 0], [0.8, 7.2, 0], [2.6, 6.6, 0]]; T.forEach((p, i) => { k.ball(1.12 - i * 0.09, { c: i % 2 ? '#a83a4a' : '#8a2d3e', r: 0.35, m: 0.35, at: p }); k.torus(0.95 - i * 0.08, 0.14, { c: GOLD, r: 0.3, m: 0.8, at: p, rot: [0, 90, 60 - i * 28] }); });
+      const T: V3[] = [[-2.8, 0.2, 0], [-4.4, 1.5, 0], [-4.9, 3.6, 0], [-3.9, 5.6, 0], [-1.8, 6.9, 0], [0.8, 7.2, 0], [2.6, 6.6, 0]]; T.forEach((p, i) => { k.ball(1.12 - i * 0.09, { c: i % 2 ? '#a83a4a' : '#8a2d3e', r: 0.35, m: 0.35, at: p }); const n = T[Math.min(T.length - 1, i + 1)], b = T[Math.max(0, i - 1)]; k.group(p, [0, 0, Math.atan2(n[1] - b[1], n[0] - b[0]) * 180 / Math.PI], 1, () => { k.torus(1.12 - i * 0.09, 0.15, { c: GOLD, r: 0.3, m: 0.8, rot: [0, 90, 0] }); }); });
       k.tube(T, 0.55, { c: '#7a2536', r: 0.4, m: 0.4 }, 30); k.cone(0.5, 1.9, { c: '#c9ced9', r: 0.2, m: 0.9, at: [4.4, 4.2, 0], rot: [0, 0, 200] });
     },
     parts: [
@@ -125,7 +128,7 @@ const SPEC: Record<string, Spec> = {
     flat: true,
     body: k => {
       const p: [number, number][] = []; for (let i = 0; i <= 18; i++) { const a = (i / 18) * Math.PI; p.push([Math.sin(a) * 3.9 * (1 - 0.1 * Math.cos(a)), -Math.cos(a) * 9]); }
-      k.lathe(p, { c: '#b0453a', r: 0.55, at: [0, 0.6, 0], rot: [0, 0, -90] }); for (const x of [-5.6, -2.8, 0, 2.8, 5.6]) { const r = Math.sqrt(Math.max(0, 1 - (x / 9) ** 2)) * 3.95; k.torus(r, 0.14, { c: GOLD, r: 0.35, m: 0.7, at: [x, 0.6, 0], rot: [0, 90, 0] }); }
+      k.lathe(p, { c: '#b0453a', r: 0.55, at: [0, 0.6, 0], rot: [0, 0, -90] }); for (const x of [-5.6, -2.8, 0, 2.8, 5.6]) { const r = Math.sqrt(1 - (x / 9) ** 2) * 3.9 * (1 + 0.1 * x / 9) + 0.02; k.torus(r, 0.16, { c: GOLD, r: 0.35, m: 0.7, at: [x, 0.6, 0], rot: [0, 90, 0] }); }
       k.ball(1.3, { c: STEEL, r: 0.3, m: 0.7, at: [8.4, 0.6, 0] }); k.cone(0.5, 1.6, { c: GOLD, r: 0.3, m: 0.8, at: [9.9, 0.6, 0], rot: [0, 0, -90] });
       for (const r of [0, 90, 180, 270]) k.group([-7.4, 0.6, 0], [r, 0, 0], 1, () => { k.ext([[0.8, 1.0], [-2.4, 3.9], [-3.2, 3.7], [-1.8, 0.8]], 0.3, 0.08, { c: '#7a2c26', r: 0.5 }); });
       // Shark grin on the nose.
@@ -142,12 +145,12 @@ const SPEC: Record<string, Spec> = {
       k.drum(2.9, 1.0, { c: DARK, r: 0.45, m: 0.5, at: [0, -1.2, 0] }); k.lathe([[0, -0.9], [2.7, -0.8], [3.5, 0.6], [3.4, 2.0], [2.7, 3.0], [2.2, 3.3], [0, 3.3]], { c: '#4b3a78', r: 0.3, m: 0.35 }); k.torus(3.42, 0.24, { c: GOLD, r: 0.25, m: 0.9, at: [0, 1.0, 0], rot: [90, 0, 0] }); k.torus(2.4, 0.3, { c: GOLD, r: 0.25, m: 0.9, at: [0, 3.3, 0], rot: [90, 0, 0] }); rivets(k, 18, i => [Math.cos(i * 0.349) * 3.5, 1.7, Math.sin(i * 0.349) * 3.5], 0.15);
       // Medals, because he awards them to himself.
       k.ext([[-1, 0.55], [1, 0.55], [0.8, -0.4], [0, -0.75], [-0.8, -0.4]], 0.34, 0.1, { c: RED, r: 0.3, at: [0.5, 0.15, 3.35] }); k.ext([[0.1, 0.42], [-0.32, -0.06], [-0.04, -0.06], [-0.16, -0.5], [0.32, 0.1], [0.04, 0.1]], 0.2, 0.03, { c: '#ffe14d', r: 0.3, e: 0.6, at: [0.5, 0.2, 3.56] }); for (const [x, c] of [[-1.4, GOLD], [-1.9, '#c9ced9']] as [number, string][]) { k.box(0.3, 0.5, 0.1, { c: RED, r: 0.7, at: [x, 1.75, 3.05] }); k.drum(0.26, 0.1, { c, r: 0.2, m: 0.9, at: [x, 1.3, 3.2], rot: [90, 0, 0] }); }
-      k.both(s => { k.drum(1.15, 1.4, { c: GOLD, r: 0.3, m: 0.8, at: [0, -1.9, 1.9 * s], rot: [90, 0, 0] }); });
     },
     gun: k => { k.ball(1.25, { c: '#6a55a5', r: 0.3, m: 0.4 }); k.cyl(0.8, 0.7, 2.6, { c: STEEL, r: 0.3, m: 0.7, at: [1.7, 0, 0], rot: [0, 0, -90] }); for (let i = 0; i < 5; i++) k.cyl(0.24, 0.24, 1.7, { c: '#c4ccda', r: 0.25, m: 0.85, at: [3.5, Math.cos(i * 1.257) * 0.5, Math.sin(i * 1.257) * 0.5], rot: [0, 0, -90] }); k.torus(0.72, 0.17, { c: GOLD, r: 0.25, m: 0.9, at: [3.7, 0, 0], rot: [0, 90, 0] }); k.torus(0.84, 0.14, { c: RED, r: 0.3, at: [2.2, 0, 0], rot: [0, 90, 0] }); }, at: [1.6, 1.4, 2.4],
     parts: [
-      { on: 'body', at: [0, 4.3, 0], glow: true, geo: k => { k.ball(1.15, { c: '#8b93a3', r: 0.3, m: 0.7, at: [0, -0.1, 0] }); k.add(new THREE.CylinderGeometry(1.0, 1.0, 0.6, 6), { c: '#c4ccda', r: 0.25, m: 0.85, at: [0, 0.95, 0] }); k.torus(0.42, 0.1, { c: GOLD, r: 0.2, m: 0.95, at: [0.62, 0.1, 1.0] }); k.drum(0.36, 0.08, { c: '#8fefff', r: 0.1, e: 0.7, at: [0.62, 0.1, 1.0], rot: [90, 0, 0] }); k.ball(0.26, { c: '#ff4d3a', r: 0.2, e: 1, at: [-0.3, 0.1, 1.08] }); k.box(0.7, 0.17, 0.3, { c: DARK, r: 0.6, at: [-0.3, 0.5, 1.02], rot: [0, 0, -20] }); k.both(s => k.tube([[0.15, -0.35, 1.12], [0.15 + 0.5 * s, -0.28, 1.12], [0.15 + 0.95 * s, -0.12, 0.95], [0.15 + 1.12 * s, 0.14, 0.85]], 0.13, { c: DARK, r: 0.6 }, 10)); }, anim: (o, c) => { o.rotation.y = Math.sin(c.t * 0.9) * 0.3; o.position.y = 4.3 + Math.abs(Math.sin(c.t * (c.fire > 0.1 ? 14 : 2))) * 0.12; } },
-      ...([1, -1].map(s => ({ on: 'body' as const, at: [0, -2.0, 1.9 * s] as V3, geo: ((k: Kit) => { k.cap(0.55, 1.5, { c: STEEL, r: 0.3, m: 0.7, at: [-0.5, -0.8, 0], rot: [0, 0, -28] }); k.ball(0.68, { c: GOLD, r: 0.3, m: 0.8, at: [-0.95, -1.6, 0] }); k.box(3.0, 0.8, 1.9, { c: '#4b3a78', r: 0.35, m: 0.3, at: [0.1, -2.6, 0], round: 0.3 }); for (const x of [0.9, 1.5]) k.box(0.45, 0.5, 0.5, { c: GOLD, r: 0.3, m: 0.8, at: [x + 0.1, -2.7, (x - 1.2) * 1.2], round: 0.1 }); }) as Build, anim: ((o, c) => { const p = c.t * 8 + (s > 0 ? 0 : Math.PI); o.rotation.z = Math.sin(p) * 0.3 * c.drive; o.position.y = -2.0 + Math.max(0, Math.cos(p)) * 0.6 * c.drive; }) as Part['anim'] }))),
+      { on: 'body', at: [0, 4.75, 0], glow: true, geo: k => { k.ball(1.15, { c: '#8b93a3', r: 0.3, m: 0.7, at: [0, -0.1, 0] }); k.add(new THREE.CylinderGeometry(1.0, 1.0, 0.6, 6), { c: '#c4ccda', r: 0.25, m: 0.85, at: [0, 0.95, 0] }); k.torus(0.42, 0.1, { c: GOLD, r: 0.2, m: 0.95, at: [0.62, 0.1, 1.0] }); k.drum(0.36, 0.08, { c: '#8fefff', r: 0.1, e: 0.7, at: [0.62, 0.1, 1.0], rot: [90, 0, 0] }); k.ball(0.26, { c: '#ff4d3a', r: 0.2, e: 1, at: [-0.3, 0.1, 1.08] }); k.box(0.7, 0.17, 0.3, { c: DARK, r: 0.6, at: [-0.3, 0.5, 1.02], rot: [0, 0, -20] }); k.both(s => k.tube([[0.15, -0.35, 1.12], [0.15 + 0.5 * s, -0.28, 1.12], [0.15 + 0.95 * s, -0.12, 0.95], [0.15 + 1.12 * s, 0.14, 0.85]], 0.13, { c: DARK, r: 0.6 }, 10)); }, anim: (o, c) => { o.rotation.y = Math.sin(c.t * 0.9) * 0.3; o.scale.setScalar(1.42); o.position.y = 4.75 + Math.abs(Math.sin(c.t * (c.fire > 0.1 ? 14 : 2))) * 0.12; } },
+      // Two stout legs in big boots, one forward and one back so both show from the side.
+      ...([1, -1].map(s => ({ on: 'body' as const, at: [1.15 * s, -1.9, 1.75 * s] as V3, geo: ((k: Kit) => { k.drum(1.2, 1.4, { c: GOLD, r: 0.3, m: 0.8, at: [0, 0.15, 0], rot: [90, 0, 0] }); k.tube([[0, 0.1, 0], [-0.7, -0.6, 0.1 * s], [-0.85, -1.3, 0.15 * s]], 0.86, { c: '#5d4a94', r: 0.35, m: 0.35 }, 10); k.ball(0.95, { c: GOLD, r: 0.3, m: 0.8, at: [-0.8, -1.3, 0.15 * s] }); k.cyl(0.74, 0.98, 1.5, { c: STEEL, r: 0.3, m: 0.7, at: [-0.35, -1.9, 0.15 * s], rot: [0, 0, 36] }); k.box(3.5, 1.05, 2.3, { c: '#4b3a78', r: 0.35, m: 0.3, at: [0.3, -2.5, 0.15 * s], round: 0.44 }); k.box(3.75, 0.32, 2.5, { c: DARK, r: 0.7, at: [0.3, -2.95, 0.15 * s], round: 0.12 }); for (const z of [-0.72, 0, 0.72]) k.ball(0.44, { c: GOLD, r: 0.3, m: 0.8, at: [1.9, -2.5, z + 0.15 * s] }); }) as Build, anim: ((o, c) => { const p = c.t * 8 + (s > 0 ? 0 : Math.PI); o.rotation.z = Math.sin(p) * 0.3 * c.drive; o.position.y = -1.9 + Math.max(0, Math.cos(p)) * 0.6 * c.drive; }) as Part['anim'] }))),
     ],
   },
 };
@@ -230,7 +233,11 @@ export class RobotRig {
     this.drive = damp(this.drive, moving, 8, dt); this.fire = dec(1.6, this.fire); this.hurt = dec(3, this.hurt); this.squash = dec(2.4, this.squash); this.kick = damp(this.kick, 0, 9, dt);
     this.tilt = damp(this.tilt, this.spec.flat ? 0 : s.slope, 9, dt);
     this.yaw = damp(this.yaw, s.face >= 0 ? 0 : Math.PI, 8, dt);
-    this.yawG.rotation.y = this.yaw;
+    // Faces, medals and dials sit on the side towards the camera. So halfway through a turn the model is mirrored
+    // instead of showing its back; from behind, nobody notices the switch.
+    const flip = this.yaw > Math.PI / 2;
+    this.yawG.rotation.y = flip ? this.yaw - Math.PI : this.yaw;
+    this.yawG.scale.x = flip ? -1 : 1;
     const hover = this.spec.bob ?? 0;
     this.body.position.y = hover ? Math.sin(t * 1.9) * hover : this.drive * Math.abs(Math.sin(t * 16)) * 0.09;
     this.body.rotation.z = this.tilt + (hover ? -s.dx * 1.4 : 0) + Math.sin(t * 31) * this.hurt * 0.07 + (this.boss ? Math.sin(t * 1.2) * 0.012 : 0);

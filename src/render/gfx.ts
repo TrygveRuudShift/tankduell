@@ -1,5 +1,6 @@
 /** Owns the WebGL renderer, the quality tier and the post-processing chain. */
 import * as THREE from 'three';
+import { DETAIL } from './kit.ts';
 import type { Theme } from './themes.ts';
 
 export type Tier = 0 | 1 | 2;
@@ -52,6 +53,9 @@ void main(){ vec2 uv=vUv; vec2 asp=vec2(uAspect,1.);
   c=mix(c,c*c*(3.-2.*c),uCon); float g=dot(c,vec3(.299,.587,.114)); c=mix(vec3(g),c,uSat); c*=uTint;
   vec2 q=vUv-.5; float v=dot(q,q); c*=1.-uVig*smoothstep(.12,.72,v*1.9); c+=(h12(gl_FragCoord.xy+fract(uTime)*91.)-.5)*.016; c*=1.-uFade; gl_FragColor=vec4(c,1.); }`;
 
+/** Smoothness of the models per tier. */
+const LOD = [0.7, 0.85, 1];
+
 export class Gfx {
   renderer: THREE.WebGLRenderer;
   tier: Tier = 2;
@@ -100,7 +104,7 @@ export class Gfx {
     this.quad = new THREE.Mesh(tri, this.final);
     this.quad.frustumCulled = false;
     this.qs.add(this.quad);
-    this.tier = this.guess();
+    this.tier = this.guess(); DETAIL.k = LOD[this.tier];
   }
 
   /** A starting guess. The governor corrects it once real frames have been measured. */
@@ -117,7 +121,7 @@ export class Gfx {
   setTier(t: Tier, keepScale = false): void {
     if (!this.hdr) t = 0;
     const changed = t !== this.tier;
-    this.tier = t;
+    this.tier = t; DETAIL.k = LOD[t];
     if (!keepScale) this.scale = 1;
     this.resize(this.w, this.h, true);
     if (changed) this.onTier?.(t);

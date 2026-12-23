@@ -26,7 +26,7 @@ export function Talk(): JSX.Element | null {
   if (!t || !l) return null;
   const pl = l.who === 'p1' || l.who === 'p2', c = pl ? app.critterOf(l.who) : '', slot = l.who === 'p2' ? 1 : 0, name = l.who === 'quill' ? 'Commander Quill' : l.who === 'baron' ? 'Baron von Bolt' : app.session?.choice.slots[slot]?.name ?? CRITTER[c]?.name ?? '';
   return <div class={`talk${t.hold ? '' : ' brief'}`} onClick={() => { if (n < len) setN(len); else app.nextLine(); }}>
-    <span class="who">{pl ? <Po id={c} mood={/[!?]$/.test(l.text) ? 'happy' : 'calm'} /> : l.who === 'baron' ? <Un id="b_baron" /> : <i class="quill" />}</span>
+    <span class="who">{pl ? <Po id={c} mood={/[!?]$/.test(l.text) ? 'happy' : 'calm'} /> : <i class={`quill ${l.who === 'baron' ? 'baron' : ''}`} />}</span>
     <div class="tin" style={{ '--c': l.who === 'baron' ? '#a81d1f' : pl ? TEAMS[slot].deep : '#503797' } as Style}><h4>{name}</h4><p><span>{l.text.slice(0, n)}</span><span class="rest">{l.text.slice(n)}</span></p>{t.hold && <G n="next" class="nxt" />}</div>
     {t.hold && t.lines.length > 1 && <span class="skip"><Btn class="cream sm" g="skip" onTap={() => app.skipTalk()}>Skip</Btn></span>}
   </div>;
@@ -152,7 +152,7 @@ export function Results(): JSX.Element | null {
   return <div class="modal results"><div class="tin">
     <div class="row sp hd"><div><span class="ttl big3" style={{ color: r.coop ? undefined : r.winner < 0 ? undefined : TEAMS[r.winner].deep }}>{title}</span>{m && won && <Stars n={r.stars} />}{pay.record && <span class="rec">{pay.record}</span>}</div>
       <span class="duo">{r.players.slice(0, 2).map((p, i) => <Po key={i} id={p.critter} mood={r.coop ? (won ? 'happy' : 'ko') : r.winner < 0 ? 'calm' : p.team === r.winner ? 'happy' : 'ko'} s="5.4rem" />)}</span></div>
-    <div class="scroll grow"><div class="res">
+    <div class="scroll grow fade"><div class="res">
       <div class="col">
         {camp && <div class="grad"><i class="quill" /><p>"You can drive, aim and mostly survive. I ask no more of anyone."</p><small>Commander Quill</small></div>}
         {!camp && <table class="stats"><thead><tr>{r.players.length > 2 ? <th /> : null}{r.players.length > 2 ? r.players.map((p, i) => <th key={i} style={{ color: TEAMS[r.coop ? i : p.team].deep }}>{p.name}</th>) : <><th style={{ color: TEAMS[0].deep }}>{r.players[0].name}</th><th>{score && r.players.length === 2 ? <span class="sc2 d">{score[0]} : {score[1]}</span> : ''}</th><th style={{ color: TEAMS[1].deep }}>{r.players[1]?.name}</th></>}</tr></thead>

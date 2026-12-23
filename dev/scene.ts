@@ -27,6 +27,7 @@ const orig = generateTerrain(cfg.map, cfg.seed);
 applyTheme(look, th);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(th.fog.color, th.fog.near, th.fog.far);
+Object.assign(window, { scene, gfx });
 setToyEnv(makeEnv(gfx.renderer, th));
 const tv = new TerrainView(w.t, orig, th, gfx.tier);
 scene.add(tv.group);

@@ -245,7 +245,7 @@ export class Scenery {
     this.junk.push(mat);
     const rng = new Rng(seed ^ 0x51ab), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), fog = c3(th.fog.color);
     kinds[th.id].forEach(([id, n, size], j) => {
-      const count = Math.round(n * [0.35, 0.7, 1][quality]), inst = new THREE.InstancedMesh(decorGeo(id, 0.45), mat, count);
+      const count = Math.round(n * [0.35, 0.7, 1][quality]), inst = new THREE.InstancedMesh(decorGeo(id, 0.3), mat, count);
       let made = 0;
       for (let tries = 0; tries < count * 9 && made < count; tries++) {
         const x = x0 + rng.next() * span, z = NEAR - 4 - Math.pow(rng.next(), 1.3) * (NEAR - DEEP - 8), h = landHeight(th, x, z, seed);

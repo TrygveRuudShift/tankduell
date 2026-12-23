@@ -46,7 +46,8 @@ svg.gl { width: 1.4em; height: 1.4em; display: block; fill: currentColor; flex: 
 .scroll { overflow: auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; scrollbar-width: thin; scrollbar-color: #c9ae7e #0000; -webkit-overflow-scrolling: touch; }
 .scroll.x { touch-action: pan-x; } .col > .scroll.x { flex: none; }
 /* More below: the last lines fade out. */
-.tin > .scroll.col { padding-bottom: 1.1rem; margin-bottom: -.35rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 1.5rem), #0000); mask-image: linear-gradient(#000 calc(100% - 1.5rem), #0000); }
+/* Lists fade out at the bottom, so it shows that there is more. */
+.tin > .scroll.col, .fade { padding-bottom: 1.1rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 1.5rem), #0000); mask-image: linear-gradient(#000 calc(100% - 1.5rem), #0000); } .tin > .scroll.col { margin-bottom: -.35rem; }
 
 /* sprite sheets */
 .ic { display: inline-block; flex: none; width: var(--s, 3rem); height: var(--s, 3rem); background-image: url(/art/icons.webp); background-size: 1200% auto; background-position: calc(var(--x) * 100% / 11) calc(var(--y) * 100% / var(--rows)); }

@@ -150,7 +150,6 @@ export class GameView {
     this.sun.shadow.map?.dispose(); this.env?.dispose(); this.labels.reset();
     this.world = null; this.guideFor = -1; this.slowT = 0; this.slowK = 1;
   }
-  /** Same battlefield, new quality. */
   /** Swaps one tank for a new look, on the menu stage. */
   refit(slot: number): void {
     const w = this.world, t = w?.s.tanks.find(k => k.slot === slot), v = t && this.tanks.get(t.id);
@@ -165,6 +164,7 @@ export class GameView {
   cheer(slot: number, seconds = 1.2): void { const t = this.world?.s.tanks.find(k => k.slot === slot), v = t && this.tanks.get(t.id); if (v) { v.happy = seconds; v.rig.cheerFor(seconds); } }
   /** Where a tank is on the screen, 0..1 from the top left. */
   spot(slot: number, up = 0): { u: number; v: number } | null { const t = this.world?.s.tanks.find(k => k.slot === slot && !k.dead); if (!t) return null; const s = this.rig.toScreen(t.x, t.y + up); return { u: s.u, v: s.v }; }
+  /** Same battlefield, new quality. */
   rebuild(): void { const w = this.world; if (!w) return; const { x, y, w: ww } = this.rig; this.load(w, false); this.rig.x = x; this.rig.y = y; this.rig.w = ww; }
 
   private addTank(t: Tank): TankView {

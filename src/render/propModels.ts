@@ -1,10 +1,9 @@
 /** Barrels, crates, mines and mission objects. The view owns one PropRig per prop in the simulation. */
 import * as THREE from 'three';
 import type { Prop } from '../sim/types.ts';
-import { Kit, type V3 } from './kit.ts';
+import { cached, Kit, type V3 } from './kit.ts';
 import { NOISE } from './noise.glsl.ts';
 import { shellGeo } from './shellModels.ts';
-import { cached } from './tankModel.ts';
 import { SHARED, toyMat, toyU, type ToyU } from './toy.ts';
 
 type Build = (k: Kit) => void;

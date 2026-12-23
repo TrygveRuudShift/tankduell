@@ -21,6 +21,11 @@ export interface Opt {
   s?: V3 | number;
 }
 const D = Math.PI / 180;
+/** Smoothness of all models. The quality tier sets it, see `Gfx.setTier`. */
+export const DETAIL = { k: 1 };
+const made = new Map<string, unknown>();
+/** Builds a model once per level of detail. */
+export function cached<T>(key: string, make: () => T): T { const k = `${DETAIL.k}|${key}`; let g = made.get(k) as T | undefined; if (!g) made.set(k, (g = make())); return g; }
 const tmp = new THREE.Color();
 
 export class Kit {
@@ -28,9 +33,12 @@ export class Kit {
   q: number;
   private list: { g: THREE.BufferGeometry; o: Opt; m: THREE.Matrix4 }[] = [];
   private top = new THREE.Matrix4();
-  constructor(q = 1) { this.q = q; }
+  constructor(q = 1) { this.q = q * DETAIL.k; }
 
-  private n(k: number): number { return Math.max(6, Math.round(k * this.q)); }
+  /** Segments around a curve of radius r: a rivet needs fewer than a dome. */
+  private n(k: number, r = 0.7): number { return Math.max(6, Math.round(k * this.q * Math.min(1.2, Math.max(0.36, Math.sqrt(r / 0.7))))); }
+  /** Steps in a rounded edge. */
+  private edge(r: number): number { const v = r * this.q; return v > 0.13 ? 3 : v > 0.055 ? 2 : 1; }
   private matrix(at?: V3, rot?: V3, s?: V3 | number): THREE.Matrix4 {
     const sc = typeof s === 'number' ? [s, s, s] : s ?? [1, 1, 1];
     return new THREE.Matrix4().compose(
@@ -43,31 +51,31 @@ export class Kit {
   /** Runs once for each side, k is 1 then -1. */
   both(fn: (k: 1 | -1) => void): this { fn(1); fn(-1); return this; }
 
-  box(w: number, h: number, d: number, o: Opt & { round?: number }): this { return this.add(new RoundedBoxGeometry(w, h, d, 3, Math.min(o.round ?? Math.min(w, h, d) * 0.22, Math.min(w, h, d) * 0.49)), o); }
-  ball(r: number, o: Opt): this { return this.add(new THREE.SphereGeometry(r, this.n(22), this.n(15)), o); }
-  dome(r: number, o: Opt, arc = 90): this { return this.add(new THREE.SphereGeometry(r, this.n(22), this.n(10), 0, Math.PI * 2, 0, arc * D), o); }
-  cyl(r0: number, r1: number, h: number, o: Opt): this { return this.add(new THREE.CylinderGeometry(r1, r0, h, this.n(20), 1), o); }
+  box(w: number, h: number, d: number, o: Opt & { round?: number }): this { const r = Math.min(o.round ?? Math.min(w, h, d) * 0.22, Math.min(w, h, d) * 0.49); return this.add(new RoundedBoxGeometry(w, h, d, this.edge(r), r), o); }
+  ball(r: number, o: Opt): this { return this.add(new THREE.SphereGeometry(r, this.n(22, r), this.n(15, r)), o); }
+  dome(r: number, o: Opt, arc = 90): this { return this.add(new THREE.SphereGeometry(r, this.n(22, r), this.n(10, r), 0, Math.PI * 2, 0, arc * D), o); }
+  cyl(r0: number, r1: number, h: number, o: Opt): this { return this.add(new THREE.CylinderGeometry(r1, r0, h, this.n(20, Math.max(r0, r1)), 1), o); }
   /** Cylinder with soft edges, standing on y. */
   drum(r: number, h: number, o: Opt & { round?: number }): this {
-    const b = Math.min(o.round ?? 0.12, h / 2, r), p: [number, number][] = [[0, -h / 2]];
-    for (let i = 0; i <= 4; i++) { const a = (i / 4) * 90 * D; p.push([r - b + Math.sin(a) * b, -h / 2 + b - Math.cos(a) * b]); }
-    for (let i = 0; i <= 4; i++) { const a = (i / 4) * 90 * D; p.push([r - b + Math.cos(a) * b, h / 2 - b + Math.sin(a) * b]); }
+    const b = Math.min(o.round ?? 0.12, h / 2, r), p: [number, number][] = [[0, -h / 2]], n = this.edge(b) + 1;
+    for (let i = 0; i <= n; i++) { const a = (i / n) * 90 * D; p.push([r - b + Math.sin(a) * b, -h / 2 + b - Math.cos(a) * b]); }
+    for (let i = 0; i <= n; i++) { const a = (i / n) * 90 * D; p.push([r - b + Math.cos(a) * b, h / 2 - b + Math.sin(a) * b]); }
     p.push([0, h / 2]);
     return this.lathe(p, o);
   }
-  cone(r: number, h: number, o: Opt): this { return this.add(new THREE.ConeGeometry(r, h, this.n(18), 1), o); }
-  torus(R: number, r: number, o: Opt, arc = 360): this { return this.add(new THREE.TorusGeometry(R, r, this.n(10), this.n(26), arc * D), o); }
-  cap(r: number, len: number, o: Opt): this { return this.add(new THREE.CapsuleGeometry(r, len, 6, this.n(14)), o); }
-  lathe(p: [number, number][], o: Opt): this { return this.add(new THREE.LatheGeometry(p.map(k => new THREE.Vector2(k[0], k[1])), this.n(26)), o); }
+  cone(r: number, h: number, o: Opt): this { return this.add(new THREE.ConeGeometry(r, h, this.n(18, r), 1), o); }
+  torus(R: number, r: number, o: Opt, arc = 360): this { return this.add(new THREE.TorusGeometry(R, r, this.n(10, r * 2), this.n(26, R), arc * D), o); }
+  cap(r: number, len: number, o: Opt): this { return this.add(new THREE.CapsuleGeometry(r, len, Math.max(3, this.n(6, r)), this.n(14, r)), o); }
+  lathe(p: [number, number][], o: Opt): this { return this.add(new THREE.LatheGeometry(p.map(k => new THREE.Vector2(k[0], k[1])), this.n(26, Math.max(...p.map(k => k[0])))), o); }
   /** Flat outline pulled along z and centred, with rounded edges. */
   ext(p: [number, number][], depth: number, bevel: number, o: Opt, holes: [number, number][][] = []): this {
     const s = new THREE.Shape(p.map(k => new THREE.Vector2(k[0], k[1])));
     for (const h of holes) s.holes.push(new THREE.Path(h.map(k => new THREE.Vector2(k[0], k[1]))));
-    const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.01, depth - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 8 });
+    const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.01, depth - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: this.edge(bevel), curveSegments: 8 });
     g.translate(0, 0, -Math.max(0.01, depth - bevel * 2) / 2);
     return this.add(smooth(g, 40), o);
   }
-  tube(p: V3[], r: number, o: Opt, seg = 16): this { return this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(k => new THREE.Vector3(...k))), seg, r, this.n(9), false), o); }
+  tube(p: V3[], r: number, o: Opt, seg = 16): this { return this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(k => new THREE.Vector3(...k))), Math.max(6, Math.round(seg * Math.min(1, 0.4 + this.q * 0.6))), r, this.n(9, r * 2), false), o); }
 
   bake(): THREE.BufferGeometry {
     let nv = 0, ni = 0;

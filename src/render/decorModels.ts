@@ -1,6 +1,6 @@
 /** Trees, rocks, signs and other scenery props. Origin is where the thing meets the ground. */
 import * as THREE from 'three';
-import { Kit, type V3 } from './kit.ts';
+import { cached, Kit, type V3 } from './kit.ts';
 
 type Build = (k: Kit) => void;
 const leafy = (k: Kit, cols: string[], trunk: string, h: number): void => {
@@ -77,10 +77,6 @@ export const DECOR: Record<string, Build> = {
 /** Names used by the themes that stand for a few variants. */
 export const VARIANTS: Record<string, string[]> = { flower: ['flowerA', 'flowerB', 'flowerC', 'flowerD'], gumdrop: ['gumdropA', 'gumdropB'], lollipop: ['lollipop', 'lollipopB'], pine: ['pine', 'pine2'] };
 
-const cache = new Map<string, THREE.BufferGeometry>();
 export function decorGeo(id: string, q = 1): THREE.BufferGeometry {
-  const key = `${id}:${q}`;
-  let g = cache.get(key);
-  if (!g) { const k = new Kit(q); DECOR[id](k); g = k.bake(); cache.set(key, g); }
-  return g;
+  return cached(`decor:${id}:${q}`, () => { const k = new Kit(q); DECOR[id](k); return k.bake(); });
 }

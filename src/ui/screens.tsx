@@ -102,7 +102,7 @@ export function Versus(): JSX.Element {
   return <div class="screen dim">
     <Top title="Versus" onBack={() => app.back()}><Btn class="violet" g="dice" onTap={() => { app.surprise(); setTab('match'); }}>Surprise us</Btn></Top>
     <div class="split vs">
-      <div class="scroll modes">{VERSUS.map(id => <button key={id} type="button" class={`mode${id === vs.mode ? ' on' : ''}`} style={{ '--c': MODE[id].color } as Style} onClick={() => { audio.ui('tap'); vs.mode = id; app.keepSetup(); }}><span class="pic" style={bg(`mode-${id}`)} /><b>{MODE[id].name}</b></button>)}</div>
+      <div class="scroll modes fade">{VERSUS.map(id => <button key={id} type="button" class={`mode${id === vs.mode ? ' on' : ''}`} style={{ '--c': MODE[id].color } as Style} onClick={() => { audio.ui('tap'); vs.mode = id; app.keepSetup(); }}><span class="pic" style={bg(`mode-${id}`)} /><b>{MODE[id].name}</b></button>)}</div>
       <div class="tin col fit">
         <div class="row sp"><span class="ttl">{m.name}</span></div>
         <p class="lead">{m.desc}</p>
@@ -194,9 +194,9 @@ export function Garage(): JSX.Element {
       <div class="who"><input class="field" maxLength={14} aria-label="Name" value={name ?? me.name} onInput={e => setName((e.target as HTMLInputElement).value)} onBlur={() => { if (name !== null) app.setProfile(who, { name }); setName(null); }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></div>
       <div class="tin col fit">
         <div class="tabs">{([['critter', 'Critter'], ['paints', 'Paint'], ['hats', 'Hats'], ['trails', 'Trails'], ['work', 'Workshop']] as const).map(([k, l]) => <Chip key={k} on={tab === k} onTap={() => setTab(k)}>{l}</Chip>)}</div>
-        <div class="scroll grow">
+        <div class="scroll grow fade">
           {tab === 'critter' && <><div class="grid crit">{CRITTERS.map(k => <button key={k.id} type="button" class={`card tap${cur.critter === k.id ? ' on' : ''}`} onClick={() => { audio.ui('tick'); audio.voice(k.id, k.quote); app.setProfile(who, { critter: k.id }); }}><Po id={k.id} s="4.6rem" /><b>{k.name}</b><small>{k.role}</small></button>)}</div>
-            <div class="bio"><p class="quote">"{c.quote}"</p><div class="row"><Ic id="heart" s="1.8rem" /><b class="d">{c.hp}</b><Ic id="jet" s="1.8rem" /><b class="d">{c.fuel}</b></div><p><b class="d">{c.passive}.</b> {c.passiveDesc}</p><p class="row"><Ic id={c.ult} s="3rem" /><span><b class="d">{WEAPONS[c.ult].name}.</b> {WEAPONS[c.ult].desc}</span></p></div></>}
+            <div class="bio"><div class="row"><p class="quote grow">"{c.quote}"</p><span class="st"><Ic id="heart" s="1.8rem" /><b class="d">{c.hp}</b><Ic id="jet" s="1.8rem" /><b class="d">{c.fuel}</b></span></div><p><b class="d">{c.passive}.</b> {c.passiveDesc}</p><p class="row"><Ic id={c.ult} s="3rem" /><span><b class="d">{WEAPONS[c.ult].name}.</b> {WEAPONS[c.ult].desc}</span></p></div></>}
           {tab === 'paints' && <div class="grid">{PAINTS.map(p => item('paints', 'paint', p, <Pt id={p.id} s="5.4rem" />))}</div>}
           {tab === 'hats' && <div class="grid">{HATS.map(p => item('hats', 'hat', p, <Ha id={p.id} s="4.8rem" />))}</div>}
           {tab === 'trails' && <div class="grid">{TRAILS.map(p => item('trails', 'trail', p, <i class={`trail tr-${p.id}`} />))}</div>}
@@ -278,8 +278,8 @@ export function Trophies(): JSX.Element {
   return <div class="screen dim">
     <Top title="Trophies" onBack={() => app.back()}><span class="pill"><Ic id="trophy" s="1.6rem" />{got} / {ACHIEVEMENTS.length}</span></Top>
     <div class="split tro">
-      <div class="scroll tgrid">{ACHIEVEMENTS.map(a => { const ok = !!save.ach[a.id]; return <div key={a.id} class={`tr${ok ? ' ok' : ''}`}><Ic id={a.icon} s="3.2rem" /><span class="grow"><b>{a.name}</b><span>{a.desc}</span></span>{!ok && <Coins n={a.coins} />}</div>; })}</div>
-      <div class="scroll col">
+      <div class="scroll tgrid fade">{ACHIEVEMENTS.map(a => { const ok = !!save.ach[a.id]; return <div key={a.id} class={`tr${ok ? ' ok' : ''}`}><Ic id={a.icon} s="3.2rem" /><span class="grow"><b>{a.name}</b><span>{a.desc}</span></span>{!ok && <Coins n={a.coins} />}</div>; })}</div>
+      <div class="scroll col fade">
         <div class="tin col"><span class="ttl">Rivals</span>{r.length ? r.slice(0, 8).map(q => <div key={q.name} class="riv"><Po id={q.critter} s="3rem" /><b class="grow d">{q.name}</b><span class="d"><i style={{ color: TEAMS[0].deep }}>{q.w}</i> : <i style={{ color: TEAMS[1].deep }}>{q.l}</i></span></div>) : <p class="sub">Play a friend and the score is kept here. Forever.</p>}</div>
         <div class="tin col"><span class="ttl">Service record</span>{([['Matches', s.played], ['Wins', s.won], ['Knockouts', s.kos], ['Damage dealt', s.dmg], ['Shots fired', s.shots], ['Time in the tank', `${Math.floor(s.secs / 3600)} h ${Math.floor((s.secs % 3600) / 60)} min`]] as const).map(([k, v]) => <div key={k} class="row sp"><span>{k}</span><b class="d">{v}</b></div>)}</div>
       </div>

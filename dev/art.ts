@@ -74,6 +74,10 @@ function outline(src: HTMLCanvasElement, px: number, line: number, colour = INK)
   const [ink, g] = mk(); g.drawImage(src, 0, 0, S, S); g.globalCompositeOperation = 'source-in'; g.fillStyle = colour; g.fillRect(0, 0, S, S);
   const [out, q] = mk(); const w = line * S;
   if (w > 0) for (let i = 0; i < 28; i++) q.drawImage(ink, Math.cos((i / 28) * 6.283) * w, Math.sin((i / 28) * 6.283) * w);
+  // Behind glass there is pale sky, not the ink of the outline.
+  const [pane, l] = mk(); l.drawImage(src, 0, 0, S, S); const im = l.getImageData(0, 0, S, S), A = new Uint8ClampedArray(im.data), n = Math.round(S * 0.014), at = (x: number, y: number): boolean => A[(y * S + x) * 4 + 3] > 8;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4; if (A[i + 3] < 225 && at(x, y) && at(x - n, y) && at(x + n, y) && at(x, y - n) && at(x, y + n)) im.data.set([196, 230, 244, 255], i); else im.data[i + 3] = 0; }
+  l.putImageData(im, 0, 0); q.drawImage(pane, 0, 0);
   q.drawImage(src, 0, 0, S, S);
   const c = document.createElement('canvas'); c.width = c.height = px; const h = c.getContext('2d')!; h.imageSmoothingQuality = 'high'; h.drawImage(out, 0, 0, px, px);
   return c;
@@ -218,6 +222,13 @@ const JOBS: Record<string, () => Out[]> = {
     const body = o.children.find(q => (q as THREE.Mesh).isMesh && q !== r.head)!; body.scale.set(1.12, 0.62, 1.16); body.position.y -= 0.02;
     const c = shot(o, 288, 0.94); r.dispose();
     return [{ file: 'quill.webp', url: url(c, 'image/webp', 0.86) }];
+  },
+  /** Baron von Bolt without the legs, for the dialogue. */
+  baron: () => {
+    const r = new RobotRig('b_baron', robotScale('b_baron')); settle(r, { face: 1, aim: 74 });
+    r.body.traverse(o => { if ((o as THREE.Mesh).isMesh && o.position.y < -1) o.visible = false; });
+    const c = shot(r.root, 288, 0.94);
+    return [{ file: 'baron.webp', url: url(c, 'image/webp', 0.86) }];
   },
   units: () => [{ file: 'units.webp', url: url(sheet(UNIT_LIST.map(u => { const r = new RobotRig(u.id, robotScale(u.id)); settle(r, { face: -1, aim: 155 }); const c = shot(r.root, 176); return c; }), 7, 176), 'image/webp', 0.84) }],
   hats: () => [{ file: 'hats.webp', url: url(sheet(HATS.filter(h => h.id !== 'none').map(h => shot(mesh(hatModel(h.id)!, 0.22, -0.55), 112)), 8, 112), 'image/webp', 0.84) }],

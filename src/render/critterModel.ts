@@ -1,7 +1,7 @@
 /** Critter heads, bodies, hats and the painted eyes that give them their expressions. */
 import * as THREE from 'three';
 import { CRITTER } from '../data/critters.ts';
-import { Kit, on, type V3 } from './kit.ts';
+import { cached, Kit, on, type V3 } from './kit.ts';
 
 export interface EyeSpec { at: V3; r: number; az: number; el: number; side: number }
 export interface HeadModel { geo: THREE.BufferGeometry; eyes: EyeSpec[]; top: number; hat: number; hatX: number; mouth: V3; mouthR: number; iris: string; lid: string; pupil: number }
@@ -158,23 +158,17 @@ export const HEADS: Record<string, (k: Kit, f: string, b: string, a: string) => 
   },
 };
 
-const headCache = new Map<string, HeadModel>();
 export function headModel(id: string): HeadModel {
-  let h = headCache.get(id);
-  if (!h) {
+  return cached(`head:${id}`, () => {
     const c = CRITTER[id].colors, k = new Kit();
     const o = HEADS[id](k, c.fur, c.belly, c.accent);
-    h = { ...o, geo: k.bake(), lid: mix(c.fur, id === 'penguin' ? '#ffffff' : INK, id === 'penguin' ? 0.08 : 0.14) };
-    headCache.set(id, h);
-  }
-  return h;
+    return { ...o, geo: k.bake(), lid: mix(c.fur, id === 'penguin' ? '#ffffff' : INK, id === 'penguin' ? 0.08 : 0.14) };
+  });
 }
 
-const bodyCache = new Map<string, THREE.BufferGeometry>();
 /** Shoulders, belly and a team-coloured bandana. Origin is the neck. */
 export function bodyModel(id: string): THREE.BufferGeometry {
-  let g = bodyCache.get(id);
-  if (!g) {
+  return cached(`body:${id}`, () => {
     const c = CRITTER[id].colors, k = new Kit();
     const wide = id === 'bear' || id === 'moose' ? 1.12 : id === 'hare' ? 0.9 : 1;
     k.ball(0.86, { c: c.fur, r: 0.85, at: [-0.02, -0.72, 0], s: [0.92 * wide, 1, 1.02 * wide] });
@@ -185,25 +179,19 @@ export function bodyModel(id: string): THREE.BufferGeometry {
       k.cone(0.2, 0.62, { c: '#ffffff', r: 0.8, paint: 0.6, at: [-0.28, -0.1, 0.12], rot: [20, 0, 62], s: [1, 1, 0.4] });
       k.cone(0.2, 0.6, { c: '#ffffff', r: 0.8, paint: 0.6, at: [-0.2, -0.28, -0.06], rot: [-16, 0, 30], s: [1, 1, 0.4] });
     });
-    g = k.bake();
-    bodyCache.set(id, g);
-  }
-  return g;
+    return k.bake();
+  });
 }
-const pawCache = new Map<string, THREE.BufferGeometry>();
 /** One paw. Origin is the paw itself. */
 export function pawModel(id: string): THREE.BufferGeometry {
-  let g = pawCache.get(id);
-  if (!g) {
+  return cached(`paw:${id}`, () => {
     const c = CRITTER[id].colors, k = new Kit(0.8);
     const col = id === 'mole' ? c.accent : id === 'penguin' ? c.fur : c.fur, big = id === 'mole' ? 1.35 : id === 'bear' ? 1.2 : 1;
     k.cap(0.2 * big, 0.3, { c: id === 'mole' ? c.fur : col, r: 0.85, at: [-0.16, -0.18, 0], rot: [0, 0, -42] });
     k.ball(0.27 * big, { c: col, r: 0.8, s: id === 'penguin' ? [1.2, 0.6, 1] : [1.05, 0.85, 1] });
     if (id === 'mole') for (const z of [-0.18, 0, 0.18]) k.cone(0.07, 0.24, { c: '#fff4e0', r: 0.4, at: [0.36, -0.04, z], rot: [0, 0, -100] });
-    g = k.bake();
-    pawCache.set(id, g);
-  }
-  return g;
+    return k.bake();
+  });
 }
 
 // ------------------------------------------------------------------ hats
@@ -306,12 +294,9 @@ const HAT: Record<string, (k: Kit) => void> = {
     k.ball(0.5, { c: '#b3202e', r: 0.9, at: [0, 0.16, 0], s: [1.05, 0.7, 1.05] });
   },
 };
-const hatCache = new Map<string, THREE.BufferGeometry>();
 export function hatModel(id: string): THREE.BufferGeometry | null {
   if (!HAT[id]) return null;
-  let g = hatCache.get(id);
-  if (!g) { const k = new Kit(); HAT[id](k); g = k.bake(); hatCache.set(id, g); }
-  return g;
+  return cached(`hat:${id}`, () => { const k = new Kit(); HAT[id](k); return k.bake(); });
 }
 
 // ------------------------------------------------------------------ eyes
