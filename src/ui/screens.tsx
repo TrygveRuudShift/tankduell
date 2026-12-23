@@ -216,12 +216,22 @@ function Qr({ text }: { text: string }): JSX.Element | null {
   useEffect(() => { let on = true; void import('qrcode-generator').then(m => { const q = (m.default ?? m)(0, 'M'); q.addData(text); q.make(); if (on) set(q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })); }); return () => { on = false; }; }, [text]);
   return svg ? <div class="qr" aria-label="QR code with the link" dangerouslySetInnerHTML={{ __html: svg }} /> : <div class="qr" />;
 }
+/** Plain http addresses, such as the Wi-Fi server's, have no clipboard API. The old way still works there. */
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* not available here */ }
+  const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(t); t.select();
+  try { return document.execCommand('copy'); } catch { return false; } finally { t.remove(); }
+}
 export function Together(): JSX.Element {
   const app = useApp(), L = app.link, [code, setCode] = useState(''), st = L.status, url = L.room?.url || (L.room ? `${location.origin}/?join=${L.room.code}` : ''), local = /^(localhost|127\.|\[::1)/.test(location.hostname);
   useEffect(() => { if (!app.lan) return; const t = setInterval(() => { void lanInfo().then(i => { app.lan = i ?? app.lan; app.bump(); }); }, 2000); return () => clearInterval(t); }, [!!app.lan]);
   // On the computer that runs the server, "localhost" is useless to a phone.
   const share = local && app.lan?.urls[0] && L.via === 'lan' ? url.replace(location.origin, app.lan.urls[0].replace(/:\d+$/, `:${location.port}`)) : url;
-  const send = async (): Promise<void> => { try { if (navigator.share && app.controls.touch) await navigator.share({ title: 'Tankduell', text: `Play Tankduell with me. Code: ${L.room?.code}`, url: share }); else { await navigator.clipboard.writeText(share); app.toast('Link copied', 'check'); } } catch { /* they closed the share sheet */ } };
+  const sheet = !!navigator.share && app.controls.touch;
+  const send = async (): Promise<void> => {
+    if (sheet) { try { await navigator.share({ title: 'Tankduell', text: `Play Tankduell with me. Code: ${L.room?.code}`, url: share }); } catch { /* they closed the share sheet */ } return; }
+    if (await copyText(share)) app.toast('Link copied', 'check'); else app.toast(`Could not copy. The link is ${share}`);
+  };
   return <div class="screen dim">
     <Top title="Two devices" onBack={() => { if (st !== 'joined' && st !== 'lost') L.close(); app.back(); }} />
     {st === 'off' || st === 'error' ? <div class="split together">
@@ -244,7 +254,7 @@ export function Together(): JSX.Element {
     </div>
       : <div class="center"><div class="tin col mid wide">
         {(st === 'opening' || st === 'joining') && <><Ic id="clock" s="5rem" class="spin" /><span class="ttl">{st === 'opening' ? 'Opening a room...' : 'Looking for that room...'}</span></>}
-        {st === 'waiting' && <><p class="lead">On the other device, open the game and enter</p><span class="code">{L.room?.code}</span><Qr text={share} /><div class="row wrap mid"><Btn class="teal" g={app.controls.touch ? 'share' : 'copy'} onTap={() => void send()}>{app.controls.touch ? 'Share the link' : 'Copy the link'}</Btn></div><p class="sub">Waiting for player 2...</p></>}
+        {st === 'waiting' && <><p class="lead">On the other device, open the game and enter</p><span class="code">{L.room?.code}</span><Qr text={share} /><div class="row wrap mid"><Btn class="teal" g={sheet ? 'share' : 'copy'} onTap={() => void send()}>{sheet ? 'Share the link' : 'Copy the link'}</Btn></div><p class="sub">Waiting for player 2...</p></>}
         {(st === 'joined' || st === 'lost') && <><Po id={L.them?.p.critter ?? 'fox'} mood="happy" s="7rem" /><span class="ttl">{st === 'lost' ? `Reconnecting to ${L.them?.p.name}...` : `You are playing with ${L.them?.p.name}`}</span><Btn class="red" onTap={() => app.leaveParty()}>Leave</Btn></>}
         {(st === 'opening' || st === 'joining' || st === 'waiting') && <Btn class="cream" onTap={() => L.close()}>Cancel</Btn>}
       </div></div>}
