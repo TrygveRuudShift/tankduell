@@ -147,7 +147,8 @@ export function Results(): JSX.Element | null {
   const me = r.players[app.mySlot] ?? r.players[0], m = MISSION[r.mission], won = r.winner === me.team, name = (t: number): string => r.players.filter(p => p.team === t).map(p => p.name).join(' and '), camp = r.mode === 'tutorial';
   const title = camp ? 'Boot Camp complete' : r.bossRush ? (won ? 'Boss Rush beaten!' : `${r.wave} of 5 bosses`) : r.mode === 'horde' ? `You reached wave ${r.wave}` : m ? (won ? m.name : 'Mission failed') : r.winner < 0 ? 'It is a draw!' : `${name(r.winner)} ${r.players.filter(p => p.team === r.winner).length > 1 ? 'win' : 'wins'}!`;
   const rival = app.party === 'net' ? app.link.them?.id.split('-')[0] : app.party === 'local' ? `local:${r.players[1]?.name}` : undefined, rv = rival ? save.rivals[rival] : undefined, before = save.xp - pay.xp, l0 = levelAt(grown ? save.xp : before), a = xpFor(l0), b = xpFor(l0 + 1), next = app.nextMission, net = app.party === 'net', them = app.link.them?.p.name ?? 'them';
-  const score = r.versus && r.mode !== 'golf' ? (r.wins[0] + r.wins[1] > 1 ? r.wins : r.score) : null;
+  // A single round needs no score. The winner's name says it all.
+  const rounds = r.mode === 'duel' || r.mode === 'showdown', score = !r.versus || r.mode === 'golf' || (rounds && r.wins[0] + r.wins[1] < 2) ? null : (rounds ? r.wins : r.score).map(Math.round);
   return <div class="modal results"><div class="tin">
     <div class="row sp hd"><div><span class="ttl big3" style={{ color: r.coop ? undefined : r.winner < 0 ? undefined : TEAMS[r.winner].deep }}>{title}</span>{m && won && <Stars n={r.stars} />}{pay.record && <span class="rec">{pay.record}</span>}</div>
       <span class="duo">{r.players.slice(0, 2).map((p, i) => <Po key={i} id={p.critter} mood={r.coop ? (won ? 'happy' : 'ko') : r.winner < 0 ? 'calm' : p.team === r.winner ? 'happy' : 'ko'} s="5.4rem" />)}</span></div>

@@ -102,7 +102,7 @@ class OnlineRoom implements Room {
   private un: () => void;
   private pc: RTCPeerConnection | null = null;
   private peer: (Peer & { stop?(): void }) | null = null;
-  private epoch = 0; private timer = 0; private closed = false; private met = false; private wait = 0; private lastAgain = 0;
+  private epoch = 0; private timer = 0; private closed = false; private met = false; private wait = 0; private lastAgain = 0; private seat = ''; private gone = false;
 
   constructor(ref: DocumentReference, code: string, host: boolean, me: Me) {
     this.ref = ref; this.code = code; this.host = host; this.me = me; this.url = `${location.origin}/?join=${code}`;
@@ -114,12 +114,14 @@ class OnlineRoom implements Room {
 
   private see(d: Lobby | undefined): void {
     if (this.closed) return;
-    if (!d) { if (!this.peer || this.peer.state !== 'open') this.fail('That room was closed.'); return; }
+    // A direct connection carries on without the document. Its last words arrive that way too.
+    if (!d) { this.gone = true; if (this.peer?.kind !== 'direct' || this.peer.state !== 'open') this.fail('That room was closed.'); return; }
     if (this.host) {
-      if (d.guest && (this.epoch === 0 || d.again > this.epoch)) { void this.offer(Math.max(d.epoch, this.epoch, d.again - 1) + 1); return; }
+      if (d.guest && (this.epoch === 0 || d.again > this.epoch || d.guest !== this.seat)) { this.seat = d.guest; void this.offer(Math.max(d.epoch, this.epoch, d.again - 1) + 1); return; }
       if (d.answerFor === this.epoch && d.answer && this.pc?.signalingState === 'have-local-offer') void this.pc.setRemoteDescription(JSON.parse(d.answer)).catch(() => {});
       return;
     }
+    if (!d.guest && this.met) { void updateDoc(this.ref, { guest: this.me.id, guestName: this.me.name, again: d.epoch + 1 }).catch(() => {}); return; }
     if (d.guest !== this.me.id) { this.fail('That room already has two players.'); return; }
     if (d.epoch > this.epoch) {
       // We were away while the host gave up on a direct connection. Ask for a new attempt.
@@ -141,8 +143,10 @@ class OnlineRoom implements Room {
   }
   private drop(): void { const p = this.peer, c = this.pc; this.peer = null; this.pc = null; if (p) { p.onstate = null; p.onmsg = null; p.stop?.(); } if (c) { c.onconnectionstatechange = null; c.ondatachannel = null; c.close(); } }
   private wire(ch: RTCDataChannel, epoch: number): void {
-    const up = (): void => { if (this.epoch !== epoch || this.peer) return; clearTimeout(this.timer); this.met = true; this.peer = direct(ch); this.onpeer?.(this.peer); };
-    ch.onopen = up; ch.onclose = () => this.lost(epoch);
+    // Closing a connection we have given up on also closes its channel. That must not touch whatever replaced it.
+    const pc = this.pc, live = (): boolean => this.pc === pc && this.epoch === epoch;
+    const up = (): void => { if (!live() || this.peer) return; clearTimeout(this.timer); this.met = true; this.peer = direct(ch); this.onpeer?.(this.peer); };
+    ch.onopen = up; ch.onclose = () => { if (live()) this.lost(epoch); };
     if (ch.readyState === 'open') up();
   }
   /** All candidates travel with the offer or answer, which keeps this to one write each way. */
@@ -178,6 +182,7 @@ class OnlineRoom implements Room {
     if (this.epoch !== epoch || this.closed) return;
     const p = this.peer; this.peer = null;
     if (p) { p.state = 'lost'; p.onstate?.('lost'); p.stop?.(); this.onstatus?.('lost'); }
+    if (this.gone) { this.fail('That room was closed.'); return; }
     clearTimeout(this.wait);
     this.wait = setTimeout(() => this.retry(), 1200) as unknown as number;
   }
@@ -187,6 +192,7 @@ class OnlineRoom implements Room {
     if (this.host) { if (this.epoch) void this.offer(this.epoch + 1); return; }
     if (this.lastAgain <= this.epoch) { this.lastAgain = this.epoch + 1; void updateDoc(this.ref, { again: this.epoch + 1 }).catch(() => { this.lastAgain = 0; }); }
   }
+  free(): void { if (this.host && !this.closed) { this.seat = ''; void updateDoc(this.ref, { guest: null, guestName: '' }).catch(() => {}); } }
   close(): void {
     if (this.closed) return;
     this.closed = true; clearTimeout(this.timer); clearTimeout(this.wait); this.un();

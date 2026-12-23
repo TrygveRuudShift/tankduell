@@ -16,7 +16,8 @@ if (!existsSync(join(ROOT, 'index.html'))) { console.error('The game has not bee
 
 const rooms = new LanRooms(() => PORT);
 const http = createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let path; try { path = decodeURIComponent(String(req.url).split('?')[0]); } catch { path = ''; }
+  if (path[0] !== '/' || path.includes('\0')) { res.writeHead(400).end(); return; }
   if (path === '/lan/info') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(rooms.info())); return; }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
   let file = normalize(join(ROOT, path));

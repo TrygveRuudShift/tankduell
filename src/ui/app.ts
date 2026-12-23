@@ -26,7 +26,7 @@ import type { World } from '../sim/world.ts';
 export type Screen = 'title' | 'home' | 'versus' | 'campaign' | 'stand' | 'garage' | 'together' | 'settings' | 'trophies' | 'match';
 export type Sheet = 'partner' | 'pause' | 'arsenal' | 'settings' | 'emote' | 'help' | 'leave';
 export type PartyKind = 'none' | 'local' | 'bot' | 'net';
-export interface Toast { id: number; text: string; icon?: string; act?: { label: string; run: () => void } }
+export interface Toast { id: number; text: string; icon?: string; act?: { label: string; run: () => void }; /** Stays until used, dismissed or out of date. */ keep?: boolean }
 export interface Banner { id: number; text: string; sub: string; color: string }
 export interface Talk { lines: Line[]; i: number; hold: boolean; until: number; done?: () => void }
 
@@ -121,10 +121,10 @@ export class App {
     this.link.onlost = () => { this.waitT = 0; this.session?.drop(); };
     this.startAttract();
     requestAnimationFrame(t => this.loop(t));
-    void lanInfo().then(i => { this.lan = i; this.bump(); });
+    void lanInfo(5).then(i => { this.lan = i; this.bump(); });
     const code = new URLSearchParams(location.search).get('join'), old = this.oldRoom();
     if (code) { history.replaceState(null, '', location.pathname); this.enter(); void this.join(code); }
-    else if (old) { this.enter(); this.toast('You were in a room with a friend.', 'heart', { label: 'Go back in', run: () => { if (!old.host) void this.join(old.code); else { this.go('together'); void (old.via === 'lan' ? this.hostLan(old.code) : this.hostOnline(old.code)); } } }); }
+    else if (old) { this.enter(); this.toast('You were in a room with a friend.', 'heart', { label: 'Go back in', run: () => { if (!old.host) void this.join(old.code); else { this.go('together'); void (old.via === 'lan' ? this.hostLan(old.code) : this.hostOnline(old.code)); } } }, true); }
   }
   private resize(): void {
     const w = innerWidth, h = innerHeight;
@@ -180,6 +180,7 @@ export class App {
   /** Opens something that needs two players, finding the second one first if necessary. */
   need(run: () => void): void { if (this.party !== 'none') { run(); return; } this.after = run; this.sheet = 'partner'; this.bump(); }
   setParty(k: PartyKind): void {
+    this.toasts = this.toasts.filter(t => !t.keep);
     if (k !== 'net' && this.link.status !== 'off') this.link.close();
     this.party = k;
     if (k === 'bot') { const l = CRITTERS.filter(c => c.id !== save.me.critter); this.botCritter = pick(l).id; }
@@ -212,7 +213,7 @@ export class App {
   get isMuted(): boolean { return this.muted; }
   toggleMute(): void { this.act('mute'); }
 
-  toast(text: string, icon?: string, action?: Toast['act'], ms = 2600): void { const t = { id: this.uid++, text, icon, act: action }; this.toasts = [...this.toasts.filter(q => q.text !== text), t].slice(-3); setTimeout(() => { this.toasts = this.toasts.filter(q => q !== t); this.bump(); }, action ? 12000 : ms); this.bump(); }
+  toast(text: string, icon?: string, action?: Toast['act'], keep = false): void { const t: Toast = { id: this.uid++, text, icon, act: action, keep }; this.toasts = [...this.toasts.filter(q => q.text !== text), t].slice(-3); if (!keep) setTimeout(() => { this.toasts = this.toasts.filter(q => q !== t); this.bump(); }, action ? 12000 : 2600); this.bump(); }
   dropToast(t: Toast): void { this.toasts = this.toasts.filter(q => q !== t); this.bump(); }
   say(text: string, sub = '', color = ''): void { this.banners.push({ id: this.uid++, text, sub, color }); if (this.banners.length > 3) this.banners.splice(1, 1); }
 
@@ -262,6 +263,7 @@ export class App {
 
   private launch(base: Omit<MatchChoice, 'slots'>): void {
     if (this.guest) { this.suggest(base); return; }
+    if (this.curtain) return;
     const choice: MatchChoice = { ...base, slots: this.slots(base.mode) };
     if (this.party === 'net' && base.mode !== 'tutorial') this.link.send({ k: 'go', choice });
     void this.run(choice);
@@ -269,8 +271,12 @@ export class App {
   private suggest(b: Omit<MatchChoice, 'slots'>): void { this.link.send({ k: 'idea', mode: b.mode, map: b.map, mission: b.mission }); this.toast(`Suggested to ${this.link.them?.p.name ?? 'your friend'}`, 'heart'); }
 
   private async run(choice: MatchChoice, intro = true): Promise<void> {
-    if (this.curtain) return;
-    await this.cover(() => {
+    while (this.curtain) await new Promise(r => setTimeout(r, 60));
+    try { await this.raise(choice, intro); }
+    catch (e) { console.error(e); this.session = null; this.tutor = null; this.screen = 'home'; this.trail = []; this.refreshStage(); this.toast('That match could not start. Try another map or mode.', 'no'); }
+  }
+  private raise(choice: MatchChoice, intro: boolean): Promise<void> {
+    return this.cover(() => {
       this.attract = null; this.stage.leave();
       const net = this.party === 'net' && choice.mode !== 'tutorial', local = net ? [this.mySlot] : choice.slots.map((s, i) => (s.ai ? -1 : i)).filter(i => i >= 0);
       if (this.screen !== 'match') this.trail.push(this.screen);
@@ -464,8 +470,9 @@ export class App {
     this.session?.adopt(m);
   }
   private joined(again: boolean): void {
-    this.party = 'net';
-    if (this.session && again && this.session.net) { this.session.o.peer = this.link.peer; this.session.back(!this.link.them?.playing); this.toast(`${this.link.them?.p.name} is back!`, 'heart'); this.waitT = 0; return; }
+    this.party = 'net'; this.toasts = this.toasts.filter(t => !t.keep);
+    // Whoever sits down in the empty seat takes over the match that is running, also from another browser.
+    if (this.session && (again || this.session.lost) && this.session.net) { this.session.o.peer = this.link.peer; this.session.back(!this.link.them?.playing); this.toast(`${this.link.them?.p.name} is back!`, 'heart'); this.waitT = 0; return; }
     audio.ui('join');
     this.toast(`${this.link.them?.p.name} joined!`, 'heart');
     if (this.session) return;

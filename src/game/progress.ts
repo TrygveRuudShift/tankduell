@@ -60,6 +60,13 @@ export function mend(raw: unknown): Save {
 }
 export const cleanName = (s: unknown, or = 'Player'): string => { const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14); return t || or; };
 
+/** A profile that arrived from another device, made safe to show. */
+export function cleanProfile(p: Partial<Profile> | null | undefined, or = 'Player'): Profile {
+  const id = (v: unknown, d: string): string => (typeof v === 'string' && /^[a-z0-9_-]{1,16}$/i.test(v) ? v : d);
+  return { name: cleanName(p?.name, or), critter: CRITTERS.some(c => c.id === p?.critter) ? p!.critter! : 'fox', paint: id(p?.paint, 'classic'), hat: id(p?.hat, 'none'), trail: id(p?.trail, 'smoke') };
+}
+export function cleanUp(u: Partial<Upgrades> | null | undefined): Upgrades { const n = (k: keyof Upgrades): number => Math.max(0, Math.min(UPGRADES.find(q => q.id === k)!.max, Math.floor(Number(u?.[k]) || 0))); return { armor: n('armor'), engine: n('engine'), power: n('power'), shield: n('shield') }; }
+
 export let save: Save = freshSave();
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 export function loadSave(): Save { try { save = mend(JSON.parse(store()?.getItem(KEY) ?? 'null')); } catch { save = freshSave(); } return save; }

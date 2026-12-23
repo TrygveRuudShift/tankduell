@@ -82,6 +82,8 @@ export class Session {
   private gap = 0; private lastIn = 0;
   private now = 0;
   private driving: Dir = 0;
+  /** Since when a relayed shot has been kept waiting. */
+  private held = 0;
 
   constructor(o: SessionOpts) {
     this.o = o; this.choice = o.choice; this.local = new Set(o.local);
@@ -214,6 +216,9 @@ export class Session {
       } else if (this.o.peer) {
         if (s.tick >= this.horizon) return false;
         cmds = this.inbox.get(s.tick + 1);
+        // Relayed messages come about once a second. Collect more than that before showing a shot, or it would freeze in mid-air.
+        if (cmds && this.o.peer.kind === 'relay' && s.phase === 'aim' && this.horizon - s.tick < 75 && cmds.some(k => k.c === 'fire' || k.c === 'ult')) { this.held ||= this.now; if (this.now - this.held < 4) return false; }
+        this.held = 0;
         if (cmds) this.inbox.delete(s.tick + 1);
       }
     } else if (this.queue.length) this.queue = [];
@@ -342,7 +347,7 @@ export class Session {
     if (!ours) { if (this.had) { this.had = false; this.push(t); } return; }
     this.had = true;
     const age = this.now - this.sentAt, hot = this.out.some(o => o[1].c === 'fire' || o[1].c === 'ult' || o[1].c === 'skip');
-    if (hot || (this.out.length ? age > (relay ? 0.7 : 0.05) : age > (relay ? 3.5 : w.s.phase === 'act' ? 0.1 : 0.25))) this.push(t);
+    if (hot || (this.out.length ? age > (relay ? 0.7 : 0.05) : age > (relay ? (w.s.phase === 'act' ? 0.9 : 3.5) : w.s.phase === 'act' ? 0.1 : 0.25))) this.push(t);
   }
   private push(h: number): void {
     if (h === this.sentH && !this.out.length) return;

@@ -2,7 +2,7 @@
  * The connection to the other player, whichever way it was made. Greets them, keeps their profile, answers pings, sorts
  * messages into lobby talk and match traffic, and survives the connection dropping and coming back.
  */
-import type { Profile, Upgrades } from '../game/progress.ts';
+import { cleanProfile, cleanUp, type Profile, type Upgrades } from '../game/progress.ts';
 import { isMatchMsg, type LobbyMsg, type Msg, type Peer, type Tagged } from './peer.ts';
 
 export type LinkStatus = 'off' | 'opening' | 'waiting' | 'joining' | 'joined' | 'lost' | 'error';
@@ -15,6 +15,8 @@ export interface Room {
   onstatus: ((s: 'waiting' | 'lost' | 'error', why?: string) => void) | null;
   /** The other side has gone quiet. Set up the connection again. */
   retry(): void;
+  /** The guest has been gone for a while. Let them back in even if they come from another browser. */
+  free?(): void;
   close(): void;
 }
 export interface Them { id: string; p: Profile; up: Upgrades; playing: boolean }
@@ -39,6 +41,8 @@ export class Link {
   onlost: (() => void) | null = null;
   private pinged = 0;
   private lastId = '';
+  /** Seconds since the connection dropped. */
+  private away = 0;
 
   constructor(me: Link['me']) { this.me = me; }
   get joined(): boolean { return this.status === 'joined'; }
@@ -67,14 +71,15 @@ export class Link {
   }
 
   attach(p: Peer): void {
-    if (this.peer && this.peer !== p) { this.peer.onmsg = this.peer.onstate = null; this.peer.close(); }
+    // A second connection means the other side started over, even if we had not noticed them leaving.
+    if (this.peer && this.peer !== p) { this.peer.onmsg = this.peer.onstate = null; this.peer.close(); this.lose(); }
     this.peer = p; this.quiet = 0;
     p.onmsg = m => this.receive(m);
     p.onstate = s => { if (s !== 'open' && this.peer === p) this.lose(); };
     this.hello();
   }
   private hello(): void { const m = this.me(); this.peer?.send({ k: 'hello', v: PROTO, id: m.id, p: m.p, up: m.up, playing: m.playing }); }
-  private lose(): void { if (this.status !== 'joined') return; this.status = 'lost'; this.onlost?.(); this.onchange?.(); }
+  private lose(): void { if (this.status !== 'joined') return; this.status = 'lost'; this.away = 0; this.onlost?.(); this.onchange?.(); }
 
   private receive(m: Msg): void {
     this.quiet = 0;
@@ -84,13 +89,13 @@ export class Link {
     if (m.k === 'hello') {
       if (m.v !== PROTO) { this.status = 'error'; this.error = 'You two have different versions of the game. Reload the page on both devices.'; this.room?.close(); this.room = null; this.peer = null; this.onchange?.(); return; }
       const again = this.lastId === m.id && !!this.them, first = this.status !== 'joined';
-      this.them = { id: m.id, p: m.p, up: m.up, playing: m.playing }; this.lastId = m.id;
+      this.them = { id: String(m.id).slice(0, 40), p: cleanProfile(m.p), up: cleanUp(m.up), playing: !!m.playing }; this.lastId = m.id;
       this.status = 'joined';
       if (first) { this.hello(); this.onjoin?.(again); }
       this.onchange?.();
       return;
     }
-    if (m.k === 'me' && this.them) { this.them.p = m.p; this.them.up = m.up; }
+    if (m.k === 'me' && this.them) { this.them.p = cleanProfile(m.p); this.them.up = cleanUp(m.up); }
     if (m.k === 'full') { this.status = 'error'; this.error = 'That room already has two players.'; this.onchange?.(); return; }
     if (m.k === 'bye') { const n = this.them?.p.name; this.close(); this.onlobby?.(m); void n; return; }
     this.onlobby?.(m);
@@ -102,6 +107,7 @@ export class Link {
 
   /** Call about every frame. Pings, and notices when the other side has gone silent. */
   tick(dt: number): void {
+    if (this.status === 'lost') { const was = this.away; this.away += dt; if (was < 25 && this.away >= 25) this.room?.free?.(); }
     if (!this.peer || this.status !== 'joined') return;
     this.quiet += dt * 1000; this.pinged += dt;
     const relay = this.peer.kind === 'relay';

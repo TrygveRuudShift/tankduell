@@ -25,6 +25,7 @@ import { Beams, Debris, Particles, rnd, T } from './particles.ts';
 import { propGeo, PropRig } from './propModels.ts';
 import { RobotRig, robotScale } from './robotModel.ts';
 import { Scenery } from './scenery.ts';
+import { shellGeo } from './shellModels.ts';
 import { BUBBLE_VS, END, ShellViews } from './shellView.ts';
 import { TankRig } from './tankModel.ts';
 import { TerrainView } from './terrainView.ts';
@@ -356,7 +357,7 @@ export class GameView {
 
   private startPlane(x: number, y: number, d: number): void {
     this.plane?.m.removeFromParent();
-    import('./shellModels.ts').then(({ shellGeo }) => { if (!this.world) return; const m = new THREE.Mesh(shellGeo('plane')!, this.extraMat); m.castShadow = true; m.scale.setScalar(4.2); m.rotation.y = d > 0 ? 0 : Math.PI; this.scene.add(m); this.plane = { m, x: x - d * 95, y, d, t: 0 }; });
+    const m = new THREE.Mesh(shellGeo('plane')!, this.extraMat); m.castShadow = true; m.scale.setScalar(4.2); m.rotation.y = d > 0 ? 0 : Math.PI; this.scene.add(m); this.plane = { m, x: x - d * 95, y, d, t: 0 };
   }
 
   // ------------------------------------------------------------ every displayed frame
