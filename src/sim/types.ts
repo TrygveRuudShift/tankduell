@@ -153,6 +153,7 @@ export interface Prop {
   hp: number; maxHp: number; t: number; st: number; a: number; slot: number; team: number; v: string; n: number;
   rest: number; chute: boolean; fixed: boolean;
   ax: number; ay: number; an: number;
+  go: number;              // ticks since it first touched the ground on this trip
 }
 
 export interface Flame { id: number; x: number; y: number; vx: number; vy: number; t: number; slot: number; st: number }

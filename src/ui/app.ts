@@ -235,7 +235,7 @@ export class App {
   setRule(m: ModeId, k: keyof Rules, v: number | string): void { (this.vs.rules[m] ??= {})[k] = v as never; this.keepSetup(); }
   keepSetup(): void { try { localStorage.setItem('tankduell.setup', JSON.stringify({ vs: this.vs, camp: this.camp, bot: this.botLevel })); } catch { /* fine */ } this.tellSetup(); this.bump(); }
   private slots(mode: ModeId): SlotConfig[] {
-    const coop = COOP.includes(mode), up = (u: object): Partial<SlotConfig> => (coop ? { carry: { ammo: {}, money: 0, wins: 0, up: { ...u } as Record<string, number> } } : {});
+    const coop = COOP.includes(mode) && mode !== 'tutorial', up = (u: object): Partial<SlotConfig> => (coop ? { carry: { ammo: {}, money: 0, wins: 0, up: { ...u } as Record<string, number> } } : {});
     const me = { ...slotFor(save.me, 0), ...up(save.up) };
     if (mode === 'tutorial') return [me];
     const pal = this.pal, out = [me];
@@ -284,7 +284,7 @@ export class App {
       if (this.screen !== 'match') this.trail.push(this.screen);
       this.screen = 'match'; this.sheet = null; this.payout = null; this.results = false; this.again = { me: false, them: false }; this.ideas = null; this.talk = null; this.peek = -1; this.banners = []; this.banner = null; this.fresh.clear(); this.shopCart = {}; this.shopFor = local[0]; this.waitT = 0; this.recent = {}; this.betweenT = 0; this.planSeen = -1; this.planning = { slot: -1, mv: 0, jump: false, left: -1 };
       this.view.cam.mode = 'auto'; this.view.tags = true;
-      this.session = new Session({ choice, local, host: !net || this.link.host, peer: net ? this.link.peer : null, view: this.view, friend: this.party === 'net' || this.party === 'local', events: (e, w) => this.events(e, w), changed: () => this.changed(), finished: r => this.finished(r) });
+      this.session = new Session({ choice, local, host: !net || this.link.host, peer: net ? this.link.peer : null, view: this.view, friend: choice.mode !== 'tutorial' && (this.party === 'net' || this.party === 'local'), events: (e, w) => this.events(e, w), changed: () => this.changed(), finished: r => this.finished(r) });
       this.tutor = choice.mode === 'tutorial' ? new Tutor(this) : null;
       this.session.start();
       this.stats0 = 0;
@@ -441,9 +441,9 @@ export class App {
   get nextMission(): string | null { const id = this.session?.choice.mission; if (!id) return null; const i = MISSIONS.findIndex(m => m.id === id); return this.session!.report?.winner === 0 && MISSIONS[i + 1] ? MISSIONS[i + 1].id : null; }
   goNext(): void { const n = this.nextMission; if (!n) return; this.camp.world = MISSION[n].world; if (this.party === 'net' && this.guest) { this.link.send({ k: 'idea', mode: 'mission', mission: n }); this.toast('Suggested the next mission'); return; } this.startMission(n); }
   /** Back to the menus. The party stays together. */
-  quit(tell = true): void {
+  quit(tell = true, sheet: Sheet | null = null): void {
     if (tell && this.party === 'net') this.link.send({ k: 'menu' });
-    void this.cover(() => { const s = this.session; this.session = null; this.tutor = null; this.talk = null; this.results = false; this.sheet = null; this.banner = null; this.banners = []; this.peek = -1; void s; this.screen = this.trail.pop() ?? 'home'; if (this.screen === 'match' || this.screen === 'title') this.screen = 'home'; this.refreshStage(); audio.music('menu'); });
+    void this.cover(() => { const s = this.session; this.session = null; this.tutor = null; this.talk = null; this.results = false; this.sheet = sheet; this.banner = null; this.banners = []; this.peek = -1; void s; this.screen = this.trail.pop() ?? 'home'; if (this.screen === 'match' || this.screen === 'title') this.screen = 'home'; this.refreshStage(); audio.music('menu'); });
   }
 
   // ------------------------------------------------------------ playing on two devices

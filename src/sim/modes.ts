@@ -190,7 +190,7 @@ const brawl: ModeDef = {
     if (!w.s.m.frenzy && w.s.cycle >= n - 2) { w.s.m.frenzy = 1; w.emit('frenzy', {}); }
   },
   check(w) {
-    const n = w.s.cfg.rules.length || 8, last = w.s.ptr === w.s.order.length - 1;
+    const n = w.s.cfg.rules.length || 8, last = w.lastOfRound();
     return w.s.cycle >= n - 1 && last ? { winner: leader(w), reason: 'score' } : null;
   },
 };
@@ -323,7 +323,7 @@ const boomball: ModeDef = {
   },
   propLost(w, p) {
     if (p.k !== 'ball') return false;
-    p.x = w.t.w / 2; p.y = w.t.h * 0.8; p.vx = 0; p.vy = 0; p.rest = 0;
+    p.x = w.t.w / 2; p.y = w.t.h * 0.8; p.vx = 0; p.vy = 0; p.rest = 0; p.go = 0;
     w.emit('kickoff', { x: p.x, y: p.y });
     return true;
   },

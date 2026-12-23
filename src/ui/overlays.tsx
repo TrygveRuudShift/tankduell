@@ -154,6 +154,7 @@ export function Results(): JSX.Element | null {
       <span class="duo">{r.players.slice(0, 2).map((p, i) => <Po key={i} id={p.critter} mood={r.coop ? (won ? 'happy' : 'ko') : r.winner < 0 ? 'calm' : p.team === r.winner ? 'happy' : 'ko'} s="5.4rem" />)}</span></div>
     <div class="scroll grow"><div class="res">
       <div class="col">
+        {camp && <div class="grad"><i class="quill" /><p>"You can drive, aim and mostly survive. I ask no more of anyone."</p><small>Commander Quill</small></div>}
         {!camp && <table class="stats"><thead><tr>{r.players.length > 2 ? <th /> : null}{r.players.length > 2 ? r.players.map((p, i) => <th key={i} style={{ color: TEAMS[r.coop ? i : p.team].deep }}>{p.name}</th>) : <><th style={{ color: TEAMS[0].deep }}>{r.players[0].name}</th><th>{score && r.players.length === 2 ? <span class="sc2 d">{score[0]} : {score[1]}</span> : ''}</th><th style={{ color: TEAMS[1].deep }}>{r.players[1]?.name}</th></>}</tr></thead>
           <tbody>{(r.mode === 'golf' ? [['Strokes', (p: { score: number }) => String(p.score)] as const] : STATS).map(([k, f]) => r.players.length > 2 ? <tr key={k}><td>{k}</td>{r.players.map((p, i) => <th key={i}>{f(p as never)}</th>)}</tr> : <tr key={k}><th>{f(r.players[0] as never)}</th><td>{k}</td><th>{r.players[1] ? f(r.players[1] as never) : ''}</th></tr>)}</tbody></table>}
         {m && won && <ul class="goals">{missionStars(s.world).map((ok, i) => <li key={i} class={ok ? '' : 'miss'}><G n={ok ? 'check' : 'close'} />{[m.goal.text, `Finish within ${m.par} rounds`, m.bonus.text][i]}</li>)}</ul>}
@@ -166,7 +167,7 @@ export function Results(): JSX.Element | null {
       </div>
     </div></div>
     <div class="row wrap foot"><Btn class="cream" g="home" onTap={() => app.quit()}>Menu</Btn><div class="grow" />
-      {camp ? <Btn class="big green" g="two" onTap={() => { app.quit(); }}>Find a friend</Btn> : <>
+      {camp ? <Btn class="big green" g="two" onTap={() => app.quit(true, app.party === 'none' ? 'partner' : null)}>Find a friend</Btn> : <>
         {next && <Btn class={app.guest ? 'cream' : 'big green'} g="next" onTap={() => app.goNext()}>Next mission</Btn>}
         <Btn class={next && !app.guest ? 'cream' : `big${net && app.again.them ? ' pulse' : ''}`} g="redo" disabled={net && app.again.me} onTap={() => app.rematch()}>{net && app.again.me ? `Waiting for ${them}...` : net && app.again.them ? `${them} wants a rematch!` : r.coop ? 'Try again' : 'Rematch'}</Btn></>}
     </div>

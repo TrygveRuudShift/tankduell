@@ -2,7 +2,7 @@
 import { clamp, cos, DEG, hypot } from '../core/dmath.ts';
 import { UNITS } from '../data/units.ts';
 import { fire } from './arms.ts';
-import { drive, search, targets, wobble } from './ai.ts';
+import { blind, drive, search, targets, wobble } from './ai.ts';
 import { explode } from './combat.ts';
 import { addProp } from './props.ts';
 import { makeShell } from './shells.ts';
@@ -23,7 +23,7 @@ function lob(w: World, t: Tank, b: Brain, gun: string, x: number, y: number): vo
   // Direct ballistic solution to a point with a comfortable 60 degree arc.
   b.i = 0; b.best = -1e9;
   search(w, t, b, [gun], 200);
-  if (b.best < -1e8) { b.w = gun; b.a = x > t.x ? 60 : 120; b.p = clamp(Math.abs(x - t.x) * 0.45 + 20, 20, 100); }
+  if (b.best < -1e8) blind(w, t, b, gun, x, y);
   const e = UNITS[t.unit].skill * [1.3, 1, 0.6][w.s.cfg.hard ?? 1];
   b.a += wobble(w) * e; b.p = clamp(b.p + wobble(w) * e, 8, 100); b.x = x; b.y = y;
 }

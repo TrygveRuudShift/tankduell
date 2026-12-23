@@ -39,7 +39,12 @@ export function stepShells(w: World): void {
   if (!list.length) return;
   const count = list.length;
   const dead = new Set<number>();
-  for (let i = 0; i < count; i++) if (!stepShell(w, list[i])) dead.add(list[i].id);
+  for (let i = 0; i < count; i++) {
+    let alive = stepShell(w, list[i]);
+    // Way above the map there is nothing to see, so feather-light shots hurry back down.
+    for (let k = 0; k < 2 && alive && list[i].y > w.t.h + 60; k++) alive = stepShell(w, list[i]);
+    if (!alive) dead.add(list[i].id);
+  }
   if (dead.size) w.s.shells = w.s.shells.filter(s => !dead.has(s.id));
 }
 
@@ -451,7 +456,7 @@ const BRAINS: Record<string, Brain> = {
     hit(w, s) { s.st = 1; s.t = 170; s.vx = 0; s.vy = 0; w.t.fill(s.x, s.y - 0.4, 2.2, MAT.ROCK); s.y += 1.6; w.emit('erupt', { x: s.x, y: s.y }); return SKIP; },
     tick(w, s, sp) {
       if (s.st !== 1) return GO;
-      if (s.t % 9 === 0 && s.t < 150) { const l = spawn(w, s, 'lava', s.x, s.y + 1.4, w.range(-13, 13), w.range(20, 34)); l.age = 0; w.emit('spit', { x: s.x, y: s.y }); }
+      if (s.t % 9 === 0 && s.t < 150) { const lift = Math.sqrt(w.s.grav), l = spawn(w, s, 'lava', s.x, s.y + 1.4, w.range(-13, 13) * lift, w.range(20, 34) * lift); l.age = 0; w.emit('spit', { x: s.x, y: s.y }); }
       if (--s.t <= 0) { detonate(w, s, sp); return DEAD; }
       return SKIP;
     },

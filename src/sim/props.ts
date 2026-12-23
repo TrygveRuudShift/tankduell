@@ -40,7 +40,7 @@ export function addProp(w: World, k: PropKind, x: number, y: number, slot = -1, 
   const d = PROP_DEF[k];
   const p: Prop = {
     id: w.id(), k, x, y, vx: 0, vy: 0, r: d.r, ground: false, hp: d.hp, maxHp: d.hp, t: 0, st: 0, a: 0, slot, team, v: '', n: 0,
-    rest: 0, chute: false, fixed: !!d.fixed, ax: 0, ay: 0, an: 0,
+    rest: 0, chute: false, fixed: !!d.fixed, ax: 0, ay: 0, an: 0, go: 0,
   };
   w.s.props.push(p);
   return p;
@@ -122,7 +122,7 @@ export function stepProps(w: World): void {
 function move(w: World, p: Prop): void {
   const d = PROP_DEF[p.k];
   if (p.rest >= 12) {
-    if (w.s.tick % 8 === 0 && !w.t.circle(p.x, p.y - 0.25, p.r, H)) { p.rest = 0; p.ground = false; }
+    if (w.s.tick % 8 === 0 && !w.t.circle(p.x, p.y - 0.25, p.r, H) && !(d.roll && propped(w, p))) { p.rest = 0; p.ground = false; }
     else if (d.roll) pushed(w, p);
     return;
   }
@@ -131,10 +131,12 @@ function move(w: World, p: Prop): void {
   const v = hypot(p.vx, p.vy);
   const n = clamp(Math.ceil((v * DT) / 0.5), 1, 10);
   let touch = false;
+  // Everybody is waiting for it to stop, so soon after the first bump it starts to lose its bounce and its roll.
+  const tired = clamp((p.go - 100) / 220, 0, 1);
   for (let i = 0; i < n; i++) {
     p.x += (p.vx * DT) / n;
     p.y += (p.vy * DT) / n;
-    if (d.roll) pushed(w, p);
+    if (d.roll && pushed(w, p)) touch = true;
     if (!w.t.circle(p.x, p.y, p.r, H)) continue;
     touch = true;
     p.chute = false;
@@ -142,23 +144,26 @@ function move(w: World, p: Prop): void {
     const vn = p.vx * H.nx + p.vy * H.ny;
     if (vn < 0) {
       const tx = p.vx - vn * H.nx, ty = p.vy - vn * H.ny;
-      const e = -vn < 1.8 ? 0 : d.e ?? 0.2;
-      p.vx = tx * (d.f ?? 0.9) - vn * e * H.nx;
-      p.vy = ty * (d.f ?? 0.9) - vn * e * H.ny;
+      const e = -vn < 1.8 ? 0 : (d.e ?? 0.2) * (1 - tired * 0.6);
+      // Cliffs hardly slow anything down, otherwise a crate creeps along the wall while everybody waits for it.
+      const f = Math.max(d.f ?? 0.9, H.ny < 0.55 ? 0.985 : 0);
+      p.vx = tx * f - vn * e * H.nx;
+      p.vy = ty * f - vn * e * H.ny;
       if (-vn > 5) w.emit('knock', { x: p.x, y: p.y - p.r, k: p.k, v: -vn });
       if (-vn > 30 && (p.k === 'barrel' || p.k === 'oil')) p.hp = 0;
     }
   }
   if (d.roll) p.a -= (p.vx * DT) / p.r;
   const slow = hypot(p.vx, p.vy);
-  if (d.roll && touch && slow < 2.5) p.vx *= 0.96;
+  if (d.roll) p.vx *= !touch ? 1 - tired * 0.008 : slow < 2.5 ? 0.96 : 1 - tired * 0.03;
+  if (touch || p.go > 0) p.go++;
   // Contact flickers on bumpy ground, so once something has started to settle it only needs to stay slow.
-  if (slow < (d.roll ? 0.9 : 0.7) && (touch || p.rest > 0)) { if (++p.rest >= 12) { p.vx = 0; p.vy = 0; p.ground = true; } }
+  if (slow < (d.roll ? 0.9 : 0.7) && (touch || p.rest > 0)) { if (++p.rest >= 12) { p.vx = 0; p.vy = 0; p.ground = true; p.go = 0; } }
   else p.rest = 0;
   // Wedged in a crack: contact flips between two walls and it never slows down, but it is not going anywhere either.
   if (touch) {
-    if (Math.abs(p.x - p.ax) + Math.abs(p.y - p.ay) > 0.6) { p.ax = p.x; p.ay = p.y; p.an = 0; }
-    else if (++p.an > 45) { p.rest = 12; p.vx = 0; p.vy = 0; p.ground = true; p.an = 0; }
+    if (Math.abs(p.x - p.ax) + Math.abs(p.y - p.ay) > 0.6 + tired * 3) { p.ax = p.x; p.ay = p.y; p.an = 0; }
+    else if (++p.an > 45) { p.rest = 12; p.vx = 0; p.vy = 0; p.ground = true; p.an = 0; p.go = 0; }
   }
   if (p.y < w.s.waterY - (p.k === 'ball' ? -1 : 0.5) || p.x < -30 || p.x > w.t.w + 30) {
     w.emit('splash', { x: p.x, y: w.s.waterY, v: p.r });
@@ -166,18 +171,36 @@ function move(w: World, p: Prop): void {
   }
 }
 
-/** Rolling things get shoved by tanks. */
-function pushed(w: World, p: Prop): void {
+/** True when it balances on top of a tank, or lies between two of them, or between one and a wall. */
+function propped(w: World, p: Prop): boolean {
+  const wall = w.t.circle(p.x, p.y, p.r + 0.3, H) ? H.nx : 0;
+  let left = wall > 0.1, right = wall < -0.1;
+  for (const t of w.s.tanks) {
+    const dx = p.x - t.x, rr = p.r + t.r + 0.3;
+    if (t.dead || t.st === HELD || t.y >= p.y || hypot(dx, p.y - t.y) >= rr) continue;
+    if (dx > -rr * 0.12) left = true;
+    if (dx < rr * 0.12) right = true;
+  }
+  return left && right;
+}
+/** Rolling things get shoved by tanks. Returns true when one is touching. */
+function pushed(w: World, p: Prop): boolean {
+  let touch = false;
   for (const t of w.s.tanks) {
     if (t.dead || t.st === HELD) continue;
     const dx = p.x - t.x, dy = p.y - t.y, rr = p.r + t.r, d2 = dx * dx + dy * dy;
     if (d2 >= rr * rr) continue;
-    const d = Math.sqrt(d2) || 0.01, nx = dx / d, ny = dy / d;
-    p.x += nx * (rr - d); p.y += ny * (rr - d);
+    touch = true;
+    // Something that has come to rest against a parked tank stays there.
+    if (p.rest >= 12 && !t.mv && Math.abs(t.vx) + Math.abs(t.vy) < 1) continue;
+    // Out of the way, but gently: between a tank and a wall it would otherwise be knocked back and forth for ever.
+    const d = Math.sqrt(d2) || 0.01, nx = dx / d, ny = dy / d, out = Math.min(rr - d, 0.25);
+    p.x += nx * out; p.y += ny * out;
     const tv = t.ground && t.mv ? t.mv * 11 : t.vx;
     const vn = (p.vx - tv) * nx + (p.vy - t.vy) * ny;
     if (vn < 0) { p.vx -= 1.4 * vn * nx; p.vy -= 1.4 * vn * ny; p.rest = 0; }
   }
+  return touch;
 }
 
 function logic(w: World, p: Prop): void {
@@ -218,8 +241,8 @@ export function hitProps(w: World, x: number, y: number, dr: number, b: Boom, sl
     if (gap > dr) continue;
     const k = clamp(1 - Math.max(0, gap) / dr, 0, 1);
     if (!p.fixed) {
-      const l = hypot(dx, dy + 1) || 1, v = b.kb * (0.3 + 0.7 * k) * (p.k === 'ball' ? 2.1 : p.k === 'core' || p.k === 'gen' ? 0.05 : 0.9);
-      p.vx += (dx / l) * v; p.vy += ((dy + 1) / l) * v; p.rest = 0; p.ground = false;
+      const l = hypot(dx, dy + 1) || 1, v = b.kb * (0.3 + 0.7 * k) * (p.k === 'ball' ? 2.1 * Math.sqrt(w.s.grav) : p.k === 'core' || p.k === 'gen' ? 0.05 : 0.9);
+      p.vx += (dx / l) * v; p.vy += ((dy + 1) / l) * v; p.rest = 0; p.go = 0; p.ground = false;
       if (p.k === 'ball') p.slot = slot;
     }
     switch (p.k) {

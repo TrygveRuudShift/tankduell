@@ -15,6 +15,7 @@ import { ARMS_LADDER, WEAPONS } from '../data/weapons.ts';
 import { save } from '../game/progress.ts';
 import { isUlt, type Session } from '../game/session.ts';
 import { Controls } from '../input/controls.ts';
+import { crew } from '../sim/mission.ts';
 import type { Tank } from '../sim/types.ts';
 import { useApp, type App } from './app.ts';
 import { Btn, Ic, Po, type Mood, type Style } from './bits.tsx';
@@ -71,7 +72,7 @@ function Goal({ s }: { s: Session }): JSX.Element | null {
   const mission = s.choice.mission ? MISSION[s.choice.mission] : null;
   if (mission) {
     const g = mission.goal, left = st.tanks.filter(t => !t.dead && t.team === 1 && t.unit !== 'decoy').length, round = Math.min(st.m.rounds + 1, 99);
-    const how = g.k === 'collect' || g.k === 'rescue' ? `${st.m.got} of ${g.n}` : g.k === 'destroy' ? `${st.m.broke} of ${g.n}` : g.k === 'survive' || g.k === 'protect' ? `round ${Math.min(round, g.n ?? 5)} of ${g.n}` : g.k === 'reach' ? `${st.m.out.length} of ${st.tanks.filter(t => !t.dead && t.slot >= 0).length} out` : g.k === 'boss' ? '' : `${left} left`;
+    const how = g.k === 'collect' || g.k === 'rescue' ? `${st.m.got} of ${g.n}` : g.k === 'destroy' ? `${st.m.broke} of ${g.n}` : g.k === 'survive' || g.k === 'protect' ? `round ${Math.min(round, g.n ?? 5)} of ${g.n}` : g.k === 'reach' ? `${crew(w).filter(t => st.m.out.includes(t.id)).length} of ${crew(w).length} out` : g.k === 'boss' ? '' : `${left} left`;
     return <>{g.text}{how && <b> {how}</b>}{g.k !== 'survive' && g.k !== 'protect' && <small>{round <= mission.par ? `Round ${round}. Star if done by ${mission.par}` : `Round ${round}`}</small>}</>;
   }
   if (m === 'horde') { const left = st.tanks.filter(t => !t.dead && t.team === 1).length; return <>{s.world.s.cfg.mission === 'bossrush' ? <b>Boss {Math.max(1, st.m.wave)} of 5</b> : <><b>Wave {Math.max(1, st.m.wave)}</b>{left > 0 && `, ${left} left`}</>}</>; }
@@ -180,6 +181,8 @@ function Coach({ app }: { app: App }): JSX.Element | null {
 
 // ---------------------------------------------------------------- markers for things off the edge of the screen
 class Marks {
+  /** Buttons along the edges. A marker behind one of them would be no use. */
+  static keep: DOMRect[] = [];
   root: HTMLElement; private pool: { e: HTMLElement; i: HTMLElement; a: HTMLElement }[] = [];
   constructor(root: HTMLElement) { this.root = root; }
   private at(n: number): { e: HTMLElement; i: HTMLElement; a: HTMLElement } { while (this.pool.length <= n) { const e = document.createElement('div'), a = document.createElement('b'), i = document.createElement('i'); e.className = 'mk'; e.append(a, i); this.root.append(e); this.pool.push({ e, i, a }); } return this.pool[n]; }
@@ -193,6 +196,7 @@ class Marks {
       if (px > -m * 0.4 && px < W + m * 0.4 && py > -m * 0.2 && py < H + m * 0.4) return;
       const q = this.at(n++), cx = Math.max(m, Math.min(W - m, px)); let cy = Math.max(top, Math.min(bot, py));
       for (let k = 0; k < 4 && put2.some(o => Math.abs(o[0] - cx) < m * 1.5 && Math.abs(o[1] - cy) < m * 1.75); k++) cy += (cy > (top + bot) / 2 ? -1 : 1) * m * 1.8;
+      for (const r of Marks.keep) if (cx > r.left - m * 0.7 && cx < r.right + m * 0.7 && cy > r.top - m * 0.7 && cy < r.bottom + m * 0.7) cy = r.top + r.bottom > H ? r.top - m * 0.8 : r.bottom + m * 0.8;
       put2.push([cx, cy]);
       put(q.e, 'display', 'block'); q.e.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0)`;
       put(q.e, '--t', color); put(q.a, 'transform', `rotate(${Math.round(Math.atan2(py - cy, px - cx) * 57.3)}deg)`);
@@ -249,6 +253,7 @@ function frame(app: App, E: Map<string, HTMLElement>, marks: Marks | null, dt: n
 /** Tells the camera how much of the screen the controls take, so nobody has to aim from behind a button. */
 function room(app: App, e: HTMLElement | null): void {
   const R = app.view.rig, H = innerHeight, top = (q: string): number => { const r = e?.querySelector(q)?.getBoundingClientRect(); return r && r.height ? r.top : H; }, card = e?.querySelector('.pcard')?.getBoundingClientRect();
+  Marks.keep = [...(e?.querySelectorAll('.corner, .dial, .firebtn, .wname') ?? [])].map(q => q.getBoundingClientRect()).filter(r => r.height > 0).sort((a, b) => b.bottom - a.bottom);
   const aiming = !!e && !e.classList.contains('idle') && !e.classList.contains('acting');
   R.safe = { t: Math.min(0.2, (card?.bottom ?? 0) / H), b: aiming ? Math.min(0.42, 1 - Math.min(top('.pad'), top('.hand'), top('.wbar .dial'), top('.firebtn')) / H + 0.015) : 0.05 };
 }

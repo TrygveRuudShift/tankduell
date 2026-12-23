@@ -189,14 +189,16 @@ export class World {
     this.flow();
   }
 
-  busy(): boolean {
+  busy(fire = true): boolean {
     const s = this.s;
-    if (s.shells.length || s.queue.length || s.waterY < s.waterTo) return true;
-    if (s.flames.length > 0) return true;
+    if (this.live(fire)) return true;
     for (const t of s.tanks) if (!t.dead && !t.fly && !t.ground) return true;
     for (const p of s.props) if (!p.fixed && p.rest < 12) return true;
     return false;
   }
+
+  /** Something is flying, burning or rising, as opposed to a tank or barrel that is still rolling to a stop. */
+  private live(fire = true): boolean { const s = this.s; return s.shells.length > 0 || s.queue.length > 0 || (fire && s.flames.length > 0) || s.waterY < s.waterTo; }
 
   /** Last resort: a phase has waited far too long, so clear whatever is still moving and carry on. */
   private overdue(seconds: number): boolean {
@@ -240,14 +242,15 @@ export class World {
         const done = enemy ? s.actors.every(id => { const t = this.tank(id); return !t || t.dead || t.hp <= 0 || !t.brain || t.brain.st >= 9; }) : s.retreat === 0;
         const t = this.active();
         if (!enemy && t && t.shots > 0 && !t.dead && t.hp > 0 && !this.busy()) { this.toPhase('aim'); t.fired = false; s.retreat = 0; break; }
-        if ((done && !this.busy()) || s.pt > 60 * 40) this.toPhase('settle');
+        if ((done && (!this.busy() || (s.pt > HZ * 15 && !this.live()))) || s.pt > HZ * 40) this.toPhase('settle');
         break;
       }
       case 'settle': {
         for (const t of s.tanks) { t.mv = 0; t.thr = false; }
-        if (s.pt < 14 || (this.busy() && !this.overdue(20))) break;
-        // Knocked-out tanks blow up one at a time so each one gets its moment.
+        // Knocked-out tanks blow up one at a time so each one gets its moment, without waiting for the last one to burn out.
         const doomed = s.tanks.find(t => !t.dead && t.hp <= 0);
+        if (doomed && s.pt >= (s.flames.length ? 46 : 14) && !this.busy(false)) { die(this, doomed); s.pt = 0; break; }
+        if (s.pt < 14 || (this.busy() && !this.overdue(this.live() ? 20 : 10))) break;
         if (doomed) { die(this, doomed); s.pt = 0; break; }
         this.toPhase('close');
         break;
@@ -284,7 +287,7 @@ export class World {
     mode.turnEnd?.(this, slot);
     for (const id of s.actors) { const t = this.tank(id); if (t && t.frozen > 0) t.frozen--; }
     for (const p of s.props) if (p.k === 'portal' && --p.t <= 0) p.hp = 0;
-    const lastOfCycle = s.ptr === s.order.length - 1;
+    const lastOfCycle = this.lastOfRound();
     if (lastOfCycle && s.cfg.rules.sudden > 0 && s.cycle + 1 >= s.cfg.rules.sudden) {
       if (!s.flags.sudden) { s.flags.sudden = 1; this.emit('sudden'); }
       s.waterTo += 2.4;
@@ -292,6 +295,15 @@ export class World {
   }
 
   // ------------------------------------------------------------ turns
+  /** True when nobody else gets a turn before the order starts over. Players who are out and beaten robots do not count. */
+  lastOfRound(): boolean {
+    const s = this.s, mode = MODES[s.cfg.mode];
+    for (let i = s.ptr + 1; i < s.order.length; i++) {
+      const slot = s.order[i];
+      if (slot === -1 ? s.tanks.some(t => !t.dead && t.slot < 0 && t.unit !== 'decoy') : !mode.skip?.(this, slot) && s.tanks.some(t => !t.dead && t.slot === slot)) return false;
+    }
+    return true;
+  }
   nextTurn(): void {
     const s = this.s;
     const mode = MODES[s.cfg.mode];

@@ -22,7 +22,7 @@
 .tag-lag { background: #fff; } .tag-fill { background: linear-gradient(#fff6, #fff0 45%), var(--team); } .tag-shield { background: #7fd8ffcc; height: 42%; }
 .tag.low .tag-fill { background: linear-gradient(#fff6, #fff0 45%), #f0433a; animation: low .5s infinite alternate; }
 @keyframes low { to { filter: brightness(1.5); } }
-.tag-hp { bottom: -.02em; font-size: .72em; line-height: 1; -webkit-text-stroke: .22em #1d1830; paint-order: stroke fill; }
+.tag-hp { bottom: -.02em; white-space: nowrap; font-size: .72em; line-height: 1; -webkit-text-stroke: .22em #1d1830; paint-order: stroke fill; }
 .tag-arrow { bottom: 2.55em; width: 1.5em; height: 1.2em; background: #ffd23e; clip-path: polygon(0 0, 100% 0, 50% 100%); opacity: 0; }
 .tag.on .tag-arrow { opacity: 1; animation: bob .5s infinite alternate ease-in-out; }
 @keyframes bob { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -.5em); } }

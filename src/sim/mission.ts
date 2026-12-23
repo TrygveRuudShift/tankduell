@@ -5,7 +5,7 @@ import { findFloors, makePad } from './mapgen.ts';
 import type { End, ModeDef } from './modes.ts';
 import { addProp, PROP_DEF, putProp } from './props.ts';
 import { addHero, addUnit, pickSpots, revive, turnOrder } from './setup.ts';
-import type { Prop, PropKind } from './types.ts';
+import type { Prop, PropKind, Tank } from './types.ts';
 import type { World } from './world.ts';
 
 const def = (w: World): MissionDef => MISSION[w.s.cfg.mission ?? '1-1'];
@@ -71,10 +71,14 @@ function setup(w: World): void {
 const enemiesLeft = (w: World): number => w.s.tanks.filter(t => !t.dead && t.team === 1 && t.unit !== 'decoy').length;
 const heroesLeft = (w: World): number => w.s.tanks.filter(t => !t.dead && t.team === 0 && t.slot >= 0).length;
 
+/** Tanks a mission waits for. A bot is company: it never has to find the way out, and it cannot finish an errand alone. */
+export function crew(w: World): Tank[] { const l = w.s.tanks.filter(t => !t.dead && t.slot >= 0), P = w.s.players; return P.some(p => !p.ai) ? l.filter(t => !P[t.slot].ai) : l; }
+
 function done(w: World): End | null {
   const s = w.s, d = def(w), g = d.goal;
   const core = s.props.find(p => p.k === 'core');
   if (heroesLeft(w) === 0) return { winner: 1, reason: 'wiped' };
+  if (!crew(w).length && (g.k === 'reach' || g.k === 'collect' || g.k === 'rescue' || g.k === 'destroy')) return { winner: 1, reason: 'wiped' };
   if (g.k === 'protect' && !core) return { winner: 1, reason: 'lostcore' };
   const wavesLeft = (d.waves?.length ?? 0) - s.m.waves;
   switch (g.k) {
@@ -83,7 +87,7 @@ function done(w: World): End | null {
     case 'survive': case 'protect': return s.m.rounds >= (g.n ?? 5) || (enemiesLeft(w) === 0 && wavesLeft <= 0) ? win() : null;
     case 'destroy': return s.m.broke >= (g.n ?? 1) ? win() : null;
     case 'rescue': case 'collect': return s.m.got >= (g.n ?? 1) ? win() : null;
-    case 'reach': return heroesLeft(w) > 0 && s.tanks.filter(t => !t.dead && t.slot >= 0).every(t => s.m.out.includes(t.id)) ? win() : null;
+    case 'reach': return crew(w).every(t => s.m.out.includes(t.id)) ? win() : null;
   }
 }
 const win = (): End => ({ winner: 0, reason: 'mission' });
@@ -101,9 +105,9 @@ export function missionStars(w: World): boolean[] {
 
 export const missionMode: ModeDef = {
   setup,
-  turnEnd(w, slot) {
+  turnEnd(w) {
     const s = w.s, d = def(w);
-    if (slot !== -1 && s.ptr !== s.order.length - 1) return;
+    if (!w.lastOfRound()) return;
     // End of a full round.
     s.m.rounds++;
     if (d.rise) s.waterTo += d.rise;
@@ -115,8 +119,10 @@ export const missionMode: ModeDef = {
     const list = d.waves ?? [];
     let next = list[s.m.waves];
     // Reinforcements arrive on schedule, or early when the field is empty and the goal is to clear it.
-    if (next && s.ptr === s.order.length - 1 && (s.m.rounds >= next.at || (enemiesLeft(w) === 0 && (d.goal.k === 'kill' || d.goal.k === 'survive' || d.goal.k === 'protect')))) {
+    if (next && w.lastOfRound() && (s.m.rounds >= next.at || (enemiesLeft(w) === 0 && (d.goal.k === 'kill' || d.goal.k === 'survive' || d.goal.k === 'protect')))) {
       s.m.waves++;
+      // They have only just landed, so the players get to go first.
+      s.ptr = s.order.length - 1;
       deploy(w, next.list, true);
       w.emit('wave', { n: s.m.waves, say: next.say });
       next = list[s.m.waves];

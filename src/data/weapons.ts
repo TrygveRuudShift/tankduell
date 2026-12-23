@@ -211,7 +211,7 @@ export const WEAPON_LIST: WeaponDef[] = [
   // ---- Enemy weapons
   W({ id: 'e_shell', name: 'Tin Shell', desc: '', tier: 1, aim: 'arc', shell: 'e_shell', price: 0, pack: 0, stock: 0, special: true, ai: { k: 'arc', dmg: 13, r: 4.2, w: 1 } }),
   W({ id: 'e_mortar', name: 'Mortar', desc: '', tier: 1, aim: 'arc', shell: 'e_mortar', price: 0, pack: 0, stock: 0, special: true, ai: { k: 'arc', dmg: 19, r: 6, w: 1 } }),
-  W({ id: 'e_bolt', name: 'Bolt', desc: '', tier: 1, aim: 'arc', shell: 'e_bolt', spd: 1.6, price: 0, pack: 0, stock: 0, special: true, ai: { k: 'arc', dmg: 17, r: 2.4, w: 1 } }),
+  W({ id: 'e_bolt', name: 'Bolt', desc: '', tier: 1, aim: 'arc', shell: 'e_bolt', spd: 1.6, price: 0, pack: 0, stock: 0, special: true, ai: { k: 'line', dmg: 17, r: 190, w: 1 } }),
   W({ id: 'e_fire', name: 'Fire Pot', desc: '', tier: 1, aim: 'arc', shell: 'e_fire', price: 0, pack: 0, stock: 0, special: true, ai: { k: 'arc', dmg: 16, r: 5, w: 1 } }),
   W({ id: 'e_ice', name: 'Ice Lob', desc: '', tier: 1, aim: 'arc', shell: 'e_ice', price: 0, pack: 0, stock: 0, special: true, ai: { k: 'arc', dmg: 12, r: 4, w: 1 } }),
   W({ id: 'e_rock', name: 'Boulder', desc: '', tier: 1, aim: 'arc', shell: 'e_rock', price: 0, pack: 0, stock: 0, special: true, ai: { k: 'arc', dmg: 22, r: 6.6, w: 1 } }),

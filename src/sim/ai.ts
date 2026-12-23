@@ -4,7 +4,7 @@
  */
 import { clamp, cos, DEG, hypot, sign, sin } from '../core/dmath.ts';
 import { CRITTER } from '../data/critters.ts';
-import { SHELLS, WEAPONS } from '../data/weapons.ts';
+import { SHELLS, WEAPONS, type WeaponDef } from '../data/weapons.ts';
 import { UNITS } from '../data/units.ts';
 import { fire, hasAmmo, launchSpeed, useUlt } from './arms.ts';
 import { bossThink } from './bosses.ts';
@@ -12,7 +12,7 @@ import { healTank } from './combat.ts';
 import { addProp } from './props.ts';
 import { HELD, jump, speedOf } from './tanks.ts';
 import { putt, trace } from './trace.ts';
-import type { Brain, Tank } from './types.ts';
+import type { Brain, Prop, Tank } from './types.ts';
 import { DT, type World } from './world.ts';
 
 export const newBrain = (): Brain => ({
@@ -79,8 +79,15 @@ function value(w: World, t: Tank, x: number, y: number, dmg: number, r: number):
     if (k.team === t.team) v -= d * (k === t ? 1.5 : 1.1) + (d >= k.hp ? 60 : 0);
     else v += d + (d >= k.hp ? 26 : 0);
   }
+  if (t.team === 0 && w.s.cfg.mode === 'mission') for (const p of w.s.props) {
+    if (!JOBS[p.k]) continue;
+    const gap = Math.max(0, hypot(p.x - x, p.y - y) - p.r);
+    if (gap < dr) v += Math.min(p.hp + 6, dmg * (0.2 + 0.8 * (1 - gap / dr)));
+  }
   return v;
 }
+/** Things a mission may ask the players to shoot at. */
+const JOBS: Record<string, boolean> = { gen: true, shieldgen: true, cage: true, target: true };
 
 /** Tries one weapon, target and angle and keeps it if it beats the current best plan. */
 function consider(w: World, t: Tank, b: Brain, id: string, foe: Tank, angle: number): void {
@@ -106,7 +113,7 @@ function consider(w: World, t: Tank, b: Brain, id: string, foe: Tank, angle: num
     const wall = w.t.ray(t.x, my, dx / d, dy / d, d - foe.r);
     if (wall >= 0 && !(id === 'laser' && d < 60)) return;
     const v = value(w, t, foe.x, foe.y, ai.dmg * (1 - (d / ai.r) * 0.35), 1) * ai.w - cost;
-    if (v > b.best) { b.best = v; b.w = id; b.a = angleTo(dx, dy + (id === 'flame' ? d * 0.16 : 0)); b.p = 100; b.tgt = foe.id; }
+    if (v > b.best) { b.best = v; b.w = id; b.a = angleTo(dx, dy + (id === 'flame' ? d * 0.16 : drop(w, def, d))); b.p = 100; b.tgt = foe.id; }
     return;
   }
   const shell = def.shell ?? 'pea';
@@ -129,8 +136,21 @@ function consider(w: World, t: Tank, b: Brain, id: string, foe: Tank, angle: num
   }
   if (!end || end.wet) return;
   const loose = ai.k === 'roll' ? 5 : 0;
-  const val = value(w, t, end.x, end.y, ai.dmg, ai.r + loose) * ai.w - cost - end.t * 0.006;
+  const val = value(w, t, end.x, end.y, ai.dmg, ai.r + loose) * ai.w - cost - end.t * 0.012;
   if (val > b.best) { b.best = val; b.w = id; b.a = deg; b.p = (v / vmax) * 100; b.tgt = foe.id; b.x = foe.x; b.y = foe.y; }
+}
+/** How far a flat shot sags over a distance. */
+function drop(w: World, def: WeaponDef, d: number): number {
+  if (!def.shell) return 0;
+  const time = d / launchSpeed(w, 100, def.spd ?? 1);
+  return 0.5 * w.g * (SHELLS[def.shell].g ?? 1) * time * time;
+}
+/** No shot worth the name: lob one over, or with a flat gun drill away at whatever is in between. */
+export function blind(w: World, t: Tank, b: Brain, gun: string, x: number, y: number): void {
+  const dx = x - t.x, dy = y - t.y - 0.9;
+  b.w = gun;
+  if (WEAPONS[gun].ai?.k === 'line') { b.a = angleTo(dx, dy + drop(w, WEAPONS[gun], hypot(dx, dy))); b.p = 100; }
+  else { b.a = dx > 0 ? 59 : 121; b.p = clamp(Math.abs(dx) * 0.45 + 20, 18, 100); }
 }
 function angleTo(dx: number, dy: number): number {
   // atan2 via bisection on the exact sin/cos keeps this file independent of extra helpers.
@@ -148,6 +168,8 @@ function targets(w: World, t: Tank): Tank[] {
     if (ball) return [{ ...t, id: -7, x: ball.x - (t.team === 0 ? 2.4 : -2.4), y: ball.y + 0.4, r: ball.r }];
   }
   const foes = foesOf(w, t);
+  // Mission goals count as targets too, dressed up as tanks so the rest of the code need not care.
+  if (t.team === 0 && w.s.cfg.mode === 'mission') for (const p of w.s.props) if (JOBS[p.k]) foes.push({ ...t, id: -10 - p.id, team: 1, x: p.x, y: p.y, r: p.r, hp: p.hp });
   foes.sort((p, q) => hypot(p.x - t.x, p.y - t.y) - hypot(q.x - t.x, q.y - t.y) || p.id - q.id);
   return foes.slice(0, 3);
 }
@@ -188,6 +210,48 @@ export function drive(w: World, t: Tank, b: Brain): boolean {
     b.x = t.x;
   }
   return false;
+}
+
+// ------------------------------------------------------------------ getting somewhere
+
+/** What is worth the trip: the nearest acorn, a crate close by, otherwise the hill or the way out. */
+function errand(w: World, t: Tank): Prop | undefined {
+  const s = w.s;
+  if (s.m.out?.includes(t.id)) return undefined;
+  const nut = s.props.filter(c => c.k === 'acorn').sort((m, n) => Math.abs(m.x - t.x) + Math.abs(m.y - t.y) - Math.abs(n.x - t.x) - Math.abs(n.y - t.y) || m.id - n.id)[0];
+  if (nut) return nut;
+  const crate = s.props.find(c => c.k === 'crate' && Math.abs(c.x - t.x) < t.fuel * 0.8 && Math.abs(c.y - t.y) < 9);
+  if (crate) return crate;
+  const zone = s.props.find(c => c.k === 'zone' || c.k === 'exit');
+  return zone && Math.abs(zone.x - t.x) > zone.r * 0.6 ? zone : undefined;
+}
+/** How far a tank gets that way on its tracks, up to `dist`. Small steps can be jumped, walls and gaps cannot. */
+function road(w: World, t: Tank, dir: number, dist: number): number {
+  let y = t.y - t.r;
+  for (let d = 1.5; d <= dist; d += 1.5) {
+    const x = t.x + dir * d, f = w.t.floor(x, y + 9);
+    if (f < w.s.waterY + 2 || y - f > 14 || f - y > 6 || w.s.props.some(p => p.k === 'mine' && Math.abs(p.x - x) < 3 && Math.abs(p.y - f) < 4)) return d - 1.5;
+    y = f;
+  }
+  return dist;
+}
+/** One tick with a jetpack: over the hills towards gx, or down onto the best dry spot before the fuel runs out. */
+function fly(w: World, t: Tank, gx: number, gy: number): void {
+  const T = w.t, dir = gx > t.x ? 1 : -1, sky = T.h + 10, reach = t.jet * 0.4;
+  let x = gx, y = gy;
+  if (Math.abs(gx - t.x) > reach) {
+    x = t.x;
+    for (let d = 0; d <= reach * 0.85; d += 2) {
+      const q = t.x + dir * d, f = T.floor(q, sky);
+      if (q > 5 && q < T.w - 5 && f > w.s.waterY + 4 && Math.abs(T.floor(q + 2, sky) - T.floor(q - 2, sky)) < 4 && !w.s.props.some(p => p.k === 'mine' && Math.abs(p.x - q) < 5)) { x = q; y = f + t.r; }
+    }
+  }
+  const dx = x - t.x, far = Math.abs(dx);
+  let top = w.s.waterY + 4;
+  for (let d = 0; d <= Math.min(far, 20); d += 2) top = Math.max(top, T.floor(t.x + (dx > 0 ? d : -d), sky));
+  const want = clamp(dx * 1.1, -15, 15), up = far > 7 ? t.y + t.vy * 0.35 < top + t.r + 4 : t.vy < -8 || t.y + t.vy * 0.3 < y + 0.5;
+  t.mv = want > t.vx + 1 ? 1 : want < t.vx - 1 ? -1 : 0;
+  w.apply({ c: 'thr', on: up && (far > 3 || !t.ground) ? 1 : 0 });
 }
 
 // ------------------------------------------------------------------ bots in player seats
@@ -244,18 +308,23 @@ function heroThink(w: World, t: Tank, b: Brain): void {
         if (hasAmmo(w, t, 'shield') && t.shield <= 0 && w.chance(0.7)) { fire(w, t, 'shield', 0, 0, 0, 0); return; }
         if (hasAmmo(w, t, 'sentry')) { fire(w, t, 'sentry', 0, 0, 0, 0); return; }
       }
+      const goal = errand(w, t), away = goal ? Math.abs(goal.x - t.x) : 0;
+      // Too far for the tracks: strap on a jetpack, or beam over.
+      if (goal && goal.k !== 'crate' && b.tries === 0 && b.n < 4 && road(w, t, goal.x > t.x ? 1 : -1, Math.min(away, t.fuel)) < away - 3) {
+        b.n++;
+        if (t.jet > 30) { b.st = 7; return; }
+        if (hasAmmo(w, t, 'jet') && fire(w, t, 'jet', 0, 0, 0, 0)) return;
+        if (goal.k !== 'zone' && hasAmmo(w, t, 'warp') && fire(w, t, 'warp', 0, 0, goal.x, goal.y + 1.5)) return;
+      }
       b.st = 1; b.i = 0; b.best = -1e9;
-      // Fetch a nearby crate, or shuffle about like a human would.
-      const crate = s.props.find(c => c.k === 'crate' && Math.abs(c.x - t.x) < t.fuel * 0.8 && Math.abs(c.y - t.y) < 9);
-      const zone = s.props.find(c => c.k === 'zone' || c.k === 'exit');
-      // Acorns are the whole point of Acorn Rush, so go for the closest one however far it is.
-      const nut = s.props.filter(c => c.k === 'acorn').sort((m, n) => Math.abs(m.x - t.x) + Math.abs(m.y - t.y) - Math.abs(n.x - t.x) - Math.abs(n.y - t.y) || m.id - n.id)[0];
-      const goal = nut ?? crate ?? (zone && Math.abs(zone.x - t.x) > zone.r * 0.6 ? zone : undefined);
-      if (goal && b.tries === 0) { b.mv = goal.x > t.x ? 1 : -1; b.until = Math.min(nut || zone === goal ? 420 : 150, Math.round((Math.abs(goal.x - t.x) / speedOf(w, t)) * 60) + 4); b.st = 2; b.x = -99; b.tries++; }
+      // Fetch what is in reach, or shuffle about like a human would.
+      if (goal && b.tries === 0) { b.mv = goal.x > t.x ? 1 : -1; b.until = Math.min(goal.k !== 'crate' ? 420 : 150, Math.round((away / speedOf(w, t)) * 60) + 4); b.st = 2; b.x = -99; b.tries++; }
       else if (w.chance(0.3) && b.tries === 0) { b.mv = w.chance(0.5) ? 1 : -1; b.until = w.int(15, 50); b.st = 2; b.x = -99; b.tries++; }
       return;
     }
     case 1: {
+      // Nobody left to shoot at: do not waste a shell on the scenery, or on a friend.
+      if (s.cfg.mode === 'mission' && !targets(w, t).length) { w.apply({ c: 'skip' }); return; }
       const guns = Object.keys(p.ammo).filter(id => p.ammo[id] !== 0 && WEAPONS[id]?.ai && WEAPONS[id].ai!.k !== 'none');
       const ult = CRITTER[p.critter].ult;
       if (p.ult >= 100 && WEAPONS[ult].ai) guns.push(ult);
@@ -297,6 +366,13 @@ function heroThink(w: World, t: Tank, b: Brain): void {
       if (r === 0) { w.fired(t, fire(w, t, 'pea', b.a, b.p, b.x, b.y)); if (s.phase === 'aim') w.apply({ c: 'skip' }); return; }
       w.fired(t, r);
       if (r === 2 || t.shots > 0) { b.st = 0; b.t = 0; }
+      return;
+    }
+    case 7: {
+      const goal = errand(w, t);
+      // Down again, or out of fuel or time: carry on with the turn from here.
+      if ((t.ground && b.t > 30) || t.jet <= 0 || !goal || b.t > 1100 || (s.timer >= 0 && s.timer < 420)) { t.thr = false; t.mv = 0; if (t.ground) { b.st = t.jet > 90 && b.n < 4 && goal && b.t < 900 ? 0 : 1; b.t = 0; b.i = 0; b.best = -1e9; } return; }
+      fly(w, t, goal.x, goal.y);
       return;
     }
     case 5: if (s.phase === 'aim') { b.st = 0; b.t = 0; } return;
@@ -398,7 +474,7 @@ function unitThink(w: World, t: Tank, b: Brain, time: number): void {
       }
       if (!u.guns.length) { b.st = 9; return; }
       if (!search(w, t, b, u.guns, 5)) return;
-      if (b.best < -1e8) { const dir = near.x < t.x ? -1 : 1; b.w = u.guns[0]; b.a = dir > 0 ? 58 : 122; b.p = clamp(Math.abs(near.x - t.x) * 0.45 + 20, 18, 100); }
+      if (b.best < -1e8) blind(w, t, b, u.guns[0], near.x, near.y);
       b.a += wobble(w) * skill; b.p = clamp(b.p + wobble(w) * skill * 0.8, 5, 100);
       b.st = 3; b.t = 0;
       return;

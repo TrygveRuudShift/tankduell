@@ -33,7 +33,8 @@ export function stepTank(w: World, t: Tank): void {
   if (t.fly && t.hp > 0) { hover(w, t); return; }
   if (t.ground) onGround(w, t); else inAir(w, t);
   if (t.pc === 0) portalJump(w, t);
-  if (t.y < w.s.waterY - 0.6) sink(w, t);
+  // Blown clean off the map counts as a swim too.
+  if (t.y < w.s.waterY - 0.6 || t.x < -45 || t.x > w.t.w + 45) sink(w, t);
 }
 
 /** Moves along the ground by dx, following slopes. False when a wall or steep slope is in the way. */
@@ -117,10 +118,11 @@ function inAir(w: World, t: Tank): void {
   for (let i = 0; i < n; i++) {
     t.x += (t.vx * DT) / n;
     t.y += (t.vy * DT) / n;
-    if (bumpTanks(w, t) && hypot(t.vx, t.vy) < 4) {
-      // Balancing on somebody's roof: slide off, and settle there if there is no way down.
-      if (t.air > 80) { t.ground = true; t.vx = 0; t.vy = 0; t.air = 0; t.chute = 0; w.emit('land', { id: t.id, x: t.x, y: t.y - t.r }); return; }
-      t.vx += (t.x !== 0 && rider.dx >= 0 ? 1 : -1) * 20 * DT;
+    const on = bumpTanks(w, t);
+    if (on > 0 && hypot(t.vx, t.vy) < 4) {
+      // Balancing on somebody's roof: slide off, and settle there if there is no way down. The same goes for being wedged between two of them.
+      if (t.air > 80 && onTank(w, t)) { t.ground = true; t.vx = 0; t.vy = 0; t.air = 0; t.chute = 0; w.emit('land', { id: t.id, x: t.x, y: t.y - t.r }); return; }
+      if (on > 1) t.vx += (t.x !== 0 && rider.dx >= 0 ? 1 : -1) * 20 * DT;
     }
     if (!w.t.circle(t.x, t.y, t.r, H)) continue;
     t.x += H.nx * H.pen;
@@ -139,8 +141,8 @@ function inAir(w: World, t: Tank): void {
     t.vx *= f;
     if (H.ny > 0.3) t.vy *= f;
     const calm = hypot(t.vx, t.vy);
-    // Pinned in a crack or against someone: stop sliding on the spot and get a grip (an = -1).
-    if (Math.abs(t.x - t.ax) + Math.abs(t.y - t.ay) > 0.6) { t.ax = t.x; t.ay = t.y; t.an = 0; }
+    // Pinned in a crack or against someone: stop sliding on the spot and get a grip (an = -1). The longer it takes, the sooner it holds.
+    if (Math.abs(t.x - t.ax) + Math.abs(t.y - t.ay) > 0.6 + clamp((t.air - 150) * 0.03, 0, 3.5)) { t.ax = t.x; t.ay = t.y; t.an = 0; }
     else if (i === 0 && ++t.an > 45) { land(w, t); t.an = -1; return; }
     if ((H.ny > (slip ? 0.965 : 0.5) && calm < (slip ? 1.4 : 3.2)) || (t.air > 300 && calm < 1.5)) { land(w, t); return; }
   }
@@ -159,19 +161,22 @@ function fallDamage(w: World, t: Tank, impact: number): void {
   hurt(w, t, d, t.hitBy, 'fall', 'fall');
 }
 
-/** True when a tank is resting on top of another one. */
+/** True when a tank is resting on top of another one, or held up by one on either side. */
 function onTank(w: World, t: Tank): boolean {
+  let left = false, right = false;
   for (const o of w.s.tanks) {
     if (o === t || o.dead || o.st === HELD || (!o.ground && hypot(o.vx, o.vy) > 4)) continue;
     const dx = t.x - o.x, dy = t.y - o.y, rr = t.r + o.r + 0.15;
-    if (dy > rr * 0.45 && dx * dx + dy * dy < rr * rr) return true;
+    if (dy <= 0 || dx * dx + dy * dy >= rr * rr) continue;
+    if (dx > 0) left = true; else right = true;
+    if (dy > rr * 0.45 || (left && right)) return true;
   }
   return false;
 }
 const rider = { dx: 0 };
-/** Pushes overlapping tanks apart. Returns true when t is sitting on top of someone. */
-function bumpTanks(w: World, t: Tank): boolean {
-  let top = false;
+/** Pushes overlapping tanks apart. Returns 0 when t is clear, 1 when it leans on someone and 2 when it sits on top of them. */
+function bumpTanks(w: World, t: Tank): number {
+  let on = 0;
   for (const o of w.s.tanks) {
     if (o === t || o.dead || o.st === HELD) continue;
     const dx = t.x - o.x, dy = t.y - o.y, rr = t.r + o.r;
@@ -181,7 +186,8 @@ function bumpTanks(w: World, t: Tank): boolean {
     const nx = dx / d, ny = d2 > 0 ? dy / d : 1;
     t.x += nx * (rr - d);
     t.y += ny * (rr - d);
-    if (ny > 0.5) { top = true; rider.dx = dx; }
+    on = Math.max(on, 1);
+    if (ny > 0.5) { on = 2; rider.dx = dx; }
     const vn = (t.vx - o.vx) * nx + (t.vy - o.vy) * ny;
     if (vn >= 0) continue;
     if (ny > 0.6 && t.vy < -10 && t.team !== o.team && t.hp > 0) {
@@ -199,7 +205,7 @@ function bumpTanks(w: World, t: Tank): boolean {
     t.vx -= nx * vn * k; t.vy -= ny * vn * k;
     if (-vn > 5 && !(UNITS[o.unit]?.kbRes ?? 0)) { o.vx += nx * vn * k; o.vy += ny * vn * k + 2; o.ground = false; o.air = 0; o.hitBy = o.hitBy < 0 ? t.hitBy : o.hitBy; }
   }
-  return top;
+  return on;
 }
 
 /** The closest dry, reasonably flat place to an x position. */
