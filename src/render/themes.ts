@@ -27,14 +27,14 @@ export interface Theme {
 
 export const THEMES: Record<ThemeId, Theme> = {
   meadow: {
-    id: 'meadow', sky: ['#3d9bee', '#8fd3f8', '#f2f9e6'],
+    id: 'meadow', sky: ['#2b87e6', '#76c4f6', '#eef2dc'],
     sun: { dir: [-0.45, 0.72, 0.84], color: '#fff2d6', power: 3.5, glow: 0.7 }, hemi: { sky: '#bfe3ff', ground: '#8a9a55', power: 1.25 },
-    fog: { color: '#cdeaf0', near: 190, far: 620 },
+    fog: { color: '#bee2ee', near: 190, far: 620 },
     soil: { top: '#9c6a42', mid: '#c48a56', deep: '#8d6146', stone: '#e6d6ba', rim: '#8d5e3b' }, rock: '#8d9298',
     turf: { kind: 'grass', color: '#6cba36', tip: '#b9e354', edge: '#4c9428', blades: 1 },
     liquid: { kind: 'water', shallow: '#4fd0d6', deep: '#1a77b8', foam: '#ffffff' },
-    ridges: ['#8cc766', '#9ccfb0', '#b4dadb'], ridgeShape: 'rolling', clouds: { count: 10, color: '#ffffff', shade: '#b9d3ea' },
-    weather: 'pollen', grade: { sat: 1.12, contrast: 1.022, tint: '#fffcf6', vignette: 0.17, bloom: 0.55 },
+    ridges: ['#86c25c', '#80bd9c', '#8abfd2'], ridgeShape: 'rolling', clouds: { count: 10, color: '#ffffff', shade: '#b9d3ea' },
+    weather: 'pollen', grade: { sat: 1.12, contrast: 1.022, tint: '#fffcf6', vignette: 0.14, bloom: 0.55 },
     decor: [['oak', 4], ['bush', 5], ['flower', 9], ['rock', 3], ['mushroom', 3], ['fence', 2], ['stump', 1]],
   },
   canyon: {
@@ -45,7 +45,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     turf: { kind: 'sand', color: '#efbd74', tip: '#ffe0a0', edge: '#d3924e', blades: 0.12 },
     liquid: { kind: 'water', shallow: '#59cfb8', deep: '#1f7f8c', foam: '#fff6e2' },
     ridges: ['#e6a06c', '#ecb48e', '#f4cfb0'], ridgeShape: 'mesa', clouds: { count: 5, color: '#fff7ea', shade: '#e8c4a2' },
-    weather: 'dust', grade: { sat: 1.1, contrast: 1.028, tint: '#fff9ef', vignette: 0.19, bloom: 0.55 },
+    weather: 'dust', grade: { sat: 1.1, contrast: 1.028, tint: '#fff9ef', vignette: 0.15, bloom: 0.55 },
     decor: [['cactus', 6], ['rock', 5], ['tumble', 3], ['skull', 1], ['drybush', 4], ['sign', 1]],
   },
   fjord: {
@@ -56,7 +56,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     turf: { kind: 'snow', color: '#f4f9ff', tip: '#ffffff', edge: '#bcd3ea', blades: 0.1 },
     liquid: { kind: 'water', shallow: '#3f9db4', deep: '#123f66', foam: '#ffffff' },
     ridges: ['#dfeaf5', '#93abc8', '#b4c8dd'], ridgeShape: 'alps', clouds: { count: 7, color: '#ffffff', shade: '#b5c6dc' },
-    weather: 'snow', grade: { sat: 1.05, contrast: 1.022, tint: '#f9fbff', vignette: 0.19, bloom: 0.5 },
+    weather: 'snow', grade: { sat: 1.05, contrast: 1.022, tint: '#f9fbff', vignette: 0.15, bloom: 0.5 },
     decor: [['pine', 8], ['rock', 4], ['snowman', 1], ['cabin', 1], ['icespike', 3]],
   },
   cinder: {
@@ -67,7 +67,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     turf: { kind: 'ash', color: '#7f7076', tip: '#b2a0a2', edge: '#5a4b52', blades: 0.08 },
     liquid: { kind: 'lava', shallow: '#ffb02a', deep: '#e0360c', foam: '#fff0a0' },
     ridges: ['#4a2b36', '#6d3539', '#974638'], ridgeShape: 'volcano', clouds: { count: 6, color: '#7b5260', shade: '#4a2c3a' },
-    weather: 'embers', grade: { sat: 1.1, contrast: 1.044, tint: '#fff6f1', vignette: 0.26, bloom: 0.95 },
+    weather: 'embers', grade: { sat: 1.1, contrast: 1.044, tint: '#fff6f1', vignette: 0.21, bloom: 0.95 },
     decor: [['deadtree', 5], ['rock', 6], ['obsidian', 5], ['vent', 2], ['bones', 1]],
   },
   lunar: {
@@ -78,7 +78,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     turf: { kind: 'dust', color: '#c9c9dc', tip: '#ececfa', edge: '#9a9ab4', blades: 0 },
     liquid: { kind: 'void', shallow: '#7a5cff', deep: '#170b3c', foam: '#d6c8ff' },
     ridges: ['#5d5e7e', '#474868', '#343556'], ridgeShape: 'crater', clouds: { count: 0, color: '#ffffff', shade: '#888888' },
-    weather: 'stars', grade: { sat: 1.05, contrast: 1.055, tint: '#f7f8ff', vignette: 0.26, bloom: 0.8 },
+    weather: 'stars', grade: { sat: 1.05, contrast: 1.055, tint: '#f7f8ff', vignette: 0.21, bloom: 0.8 },
     decor: [['moonrock', 7], ['crystal', 5], ['flag', 1], ['lander', 1], ['antenna', 2]], night: true,
   },
   candy: {
@@ -89,7 +89,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     turf: { kind: 'icing', color: '#ffd0e4', tip: '#ffffff', edge: '#f59ac2', blades: 0.12 },
     liquid: { kind: 'syrup', shallow: '#ff8fc6', deep: '#c8488c', foam: '#fff0fa' },
     ridges: ['#f7a8d0', '#c9b0f0', '#a9d0f6'], ridgeShape: 'scoops', clouds: { count: 11, color: '#fff4fb', shade: '#f3b6da' },
-    weather: 'sprinkles', grade: { sat: 1.12, contrast: 1.000, tint: '#fffbfd', vignette: 0.14, bloom: 0.6 },
+    weather: 'sprinkles', grade: { sat: 1.12, contrast: 1.000, tint: '#fffbfd', vignette: 0.11, bloom: 0.6 },
     decor: [['lollipop', 6], ['candycane', 5], ['gumdrop', 7], ['cupcake', 2], ['jelly', 3]],
   },
   autumn: {
@@ -100,7 +100,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     turf: { kind: 'leaves', color: '#c98a2e', tip: '#f3c04a', edge: '#96601f', blades: 0.8 },
     liquid: { kind: 'water', shallow: '#5fa6a0', deep: '#27566a', foam: '#fff6e6' },
     ridges: ['#d99a3c', '#c98a6a', '#b9b3b8'], ridgeShape: 'rolling', clouds: { count: 8, color: '#fffaf0', shade: '#d8c2c0' },
-    weather: 'leaves', grade: { sat: 1.12, contrast: 1.028, tint: '#fffaf2', vignette: 0.19, bloom: 0.55 },
+    weather: 'leaves', grade: { sat: 1.12, contrast: 1.028, tint: '#fffaf2', vignette: 0.15, bloom: 0.55 },
     decor: [['maple', 7], ['pumpkin', 4], ['mushroom', 5], ['rock', 3], ['stump', 2], ['fence', 2], ['haybale', 2]],
   },
   neon: {
@@ -111,7 +111,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     turf: { kind: 'grid', color: '#22d3ee', tip: '#a5f3fc', edge: '#0e7490', blades: 0 },
     liquid: { kind: 'neon', shallow: '#ff3fa0', deep: '#2a0f5a', foam: '#ffd0f0' },
     ridges: ['#2c1f5e', '#40256e', '#5c2c80'], ridgeShape: 'city', clouds: { count: 4, color: '#6a3f9a', shade: '#3a2070' },
-    weather: 'rain', grade: { sat: 1.15, contrast: 1.044, tint: '#fbf7ff', vignette: 0.26, bloom: 1.05 },
+    weather: 'rain', grade: { sat: 1.15, contrast: 1.044, tint: '#fbf7ff', vignette: 0.21, bloom: 1.05 },
     decor: [['streetlamp', 4], ['vending', 2], ['aircon', 4], ['sign2', 3], ['palm', 3]], night: true,
   },
 };

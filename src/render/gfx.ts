@@ -16,7 +16,7 @@ export const newLook = (): Look => ({
   aberr: 0, blur: 1, fade: 0, exposure: 1.14, night: 0, nightPos: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4()), waves: [],
 });
 export function applyTheme(l: Look, t: Theme): void {
-  l.bloom = t.grade.bloom; l.sat = t.grade.sat; l.contrast = t.grade.contrast; l.tint.set(t.grade.tint); l.vignette = t.grade.vignette;
+  l.bloom = t.grade.bloom; l.sat = t.grade.sat; l.contrast = t.grade.contrast; l.tint.set(t.grade.tint).convertLinearToSRGB(); l.vignette = t.grade.vignette;
 }
 
 const VS = /* glsl */`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
@@ -25,7 +25,7 @@ const VS = /* glsl */`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(po
 const DOWN = /* glsl */`
 uniform sampler2D tSrc; uniform vec2 uTexel; uniform int uMode; varying vec2 vUv;
 vec4 tap(vec2 o){ vec4 c=texture2D(tSrc,vUv+o*uTexel);
-  if(uMode==1){ c.rgb=min(c.rgb,vec3(24.)); float b=max(c.r,max(c.g,c.b)); float s=clamp(b-.72,0.,.8); s=s*s/1.7; c.rgb*=max(s,b-1.12)/max(b,1e-4); c.rgb/=1.+.12*b; }
+  if(uMode==1){ c.rgb=min(c.rgb,vec3(24.)); float b=max(c.r,max(c.g,c.b)); float s=clamp(b-.86,0.,.8); s=s*s/1.7; c.rgb*=max(s,b-1.26)/max(b,1e-4); c.rgb/=1.+.12*b; }
   else if(uMode==2){ float k=1.-c.a; c=vec4(c.rgb*k,k); }
   return c; }
 void main(){
@@ -160,6 +160,8 @@ export class Gfx {
       r.toneMappingExposure = look.exposure;
       r.setRenderTarget(null);
       r.render(scene, cam);
+      // The scenery keeps its sharpness in the alpha channel. Make the canvas solid again, or the page shines through.
+      const gl = r.getContext(); r.state.buffers.color.setClear(0, 0, 0, 1, false); gl.colorMask(false, false, false, true); gl.clear(gl.COLOR_BUFFER_BIT); gl.colorMask(true, true, true, true);
       return;
     }
     r.setRenderTarget(this.scene);

@@ -5,6 +5,7 @@ import './ui/ui.css';
 import './ui/screens.css';
 import './ui/hud.css';
 import { render } from 'preact';
+import { audio } from './audio/audio.ts';
 import { app } from './ui/app.ts';
 import { Root } from './ui/root.tsx';
 
@@ -25,4 +26,4 @@ start().catch(e => { console.error(e); sorry('Something went wrong while startin
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 // Handy in the console and for automated checks.
-(window as unknown as { tankduell: typeof app }).tankduell = app;
+Object.assign(window, { tankduell: app, tankaudio: audio });

@@ -372,7 +372,7 @@ export class GameView {
     SHARED.uTime.value = time;
     if (w.t.dirty.length) { this.decor.touched(w.t.dirty as unknown as number[][]); this.tv.sync(); } else if (w.t.cuts.length) this.tv.sync();
     this.tv.update(dt, time);
-    this.sky.update(dt, time, s.waterY, s.wind);
+    this.sky.update(dt, time, s.waterY, s.wind); this.sky.haze(this.scene.fog as THREE.Fog, this.rig.cam.position.z);
     this.decor.update(dt, s.wind, s.waterY, (x, y) => this.fx.splash(x, y, 0.8));
     this.goals?.update(real, time);
     this.cam.focus = s.phase === 'barrier' ? this.guideFor : -1;

@@ -17,7 +17,7 @@ const SKY_FS = /* glsl */`
 uniform vec3 uA,uB,uC,uSun; uniform vec3 uSunDir; uniform float uGlow,uStars,uTime,uFlash,uSharp; varying vec3 vD;
 ${NOISE}
 void main(){ vec3 d=normalize(vD); float h=d.y+.012;
-  vec3 c=mix(uC,uB,smoothstep(-.03,.075,h)); c=mix(c,uA,smoothstep(.05,.3,h)); c=mix(c,uC*.92,smoothstep(-.03,-.2,h));
+  vec3 c=mix(uC,uB,smoothstep(-.03,.062,h)); c=mix(c,uA,smoothstep(.045,.27,h)); c=mix(c,uC*.92,smoothstep(-.03,-.2,h));
   float s=max(0.,dot(d,uSunDir)); c+=uSun*(smoothstep(.9995,.99966,s)*7.+pow(s,420.)*.9+pow(s,26.)*.22)*uGlow;
   if(uStars>0.){ vec2 q=d.xy/(abs(d.z)+.35)*46.; vec2 ig=floor(q); vec2 r=hash22(ig); float tw=.6+.4*sin(uTime*(1.+r.x*3.)+r.y*40.);
     float st=smoothstep(.1,.02,length(fract(q)-.2-r*.6))*step(.6,r.x)*tw; c+=vec3(.9,.94,1.)*st*uStars*(.6+1.4*r.y)*smoothstep(-.06,.05,h);
@@ -155,8 +155,9 @@ export class Scenery {
 
   /** Map width this backdrop was built for. */
   width: number;
+  private fog: Theme['fog'];
   constructor(theme: Theme, W: number, seed: number, water: number, data: THREE.Texture, grid: THREE.Vector2, quality: number) {
-    this.width = W;
+    this.width = W; this.fog = theme.fog;
     const sunDir = new THREE.Vector3(-0.24, 0.085, -1).normalize();
     this.skyU = {
       uA: { value: c3(theme.sky[0]) }, uB: { value: c3(theme.sky[1]) }, uC: { value: c3(theme.sky[2]) }, uSun: { value: c3(theme.sun.color) }, uSunDir: { value: sunDir },
@@ -350,6 +351,11 @@ export class Scenery {
     this.junk.push(g, m);
   }
 
+  /** Haze starts behind the battlefield, however far back the camera has to stand. */
+  haze(fog: THREE.Fog, dist: number): void {
+    const near = Math.max(this.fog.near, dist + 34);
+    fog.near = this.seaU.uFogN.value = near; fog.far = this.seaU.uFogF.value = near + this.fog.far - this.fog.near;
+  }
   update(dt: number, time: number, waterY: number, wind: number): void {
     this.skyU.uTime.value = time;
     this.skyU.uFlash.value = Math.max(0, this.skyU.uFlash.value - dt * 2.2);

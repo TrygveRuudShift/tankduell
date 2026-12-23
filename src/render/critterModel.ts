@@ -10,7 +10,7 @@ const PINK = '#f7a3ad', WHITE = '#ffffff', INK = '#1d1a22';
 const mix = (a: string, b: string, k: number): string => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 const pair = (az: number, el: number, dist: number, r: number): EyeSpec[] => [1, -1].map(s => ({ at: on(az * s, el, dist), r, az: az * s * 0.72, el: el * 0.6, side: s }));
 
-const HEADS: Record<string, (k: Kit, f: string, b: string, a: string) => Omit<HeadModel, 'geo' | 'lid'>> = {
+export const HEADS: Record<string, (k: Kit, f: string, b: string, a: string) => Omit<HeadModel, 'geo' | 'lid'>> = {
   fox(k, f, b, a) {
     k.ball(1, { c: f, r: 0.75, s: [1.02, 0.94, 1.08] });
     k.both(s => {

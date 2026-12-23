@@ -40,5 +40,12 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
-  e.respondWith(caches.match(u.pathname, { cacheName: SHELL }).then(r => r || fetch(e.request)));
+  // Built files never change under the same name, so one we have is as good as new.
+  e.respondWith((async () => {
+    const old = await caches.match(u.pathname, { cacheName: SHELL });
+    if (old) return old;
+    const r = await fetch(e.request);
+    if (r.ok && r.status === 200 && u.pathname.startsWith('/assets/')) { const c = await caches.open(SHELL); c.put(u.pathname, r.clone()).catch(() => {}); }
+    return r;
+  })());
 });

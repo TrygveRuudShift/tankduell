@@ -20,6 +20,9 @@ const gfx = new Gfx(document.getElementById('c') as HTMLCanvasElement);
 gfx.auto = false; gfx.setTier(N('tier', 2) as Tier); gfx.resize(innerWidth, innerHeight);
 const cfg = makeConfig({ mode: 'duel', map: q.get('map') ?? 'apple', rules: {}, mutators: [], seed: N('seed', 5), slots: [slot('Rev', 0, CRITTERS[N('a', 0)].id), slot('Pip', 1, CRITTERS[N('b', 1)].id)] });
 const w = new World(cfg), th = THEMES[cfg.map.theme], look = newLook();
+// Try other colours without touching the theme: &sky=3d9bee,8fd3f8,f2f9e6&fog=cdeaf0&ridges=8cc766,9ccfb0,b4dadb
+const hex = (k: string): string[] => q.get(k)!.split(',').map(c => '#' + c);
+if (q.has('sky')) th.sky = hex('sky') as typeof th.sky; if (q.has('ridges')) th.ridges = hex('ridges') as typeof th.ridges; if (q.has('fog')) th.fog.color = hex('fog')[0];
 const orig = generateTerrain(cfg.map, cfg.seed);
 applyTheme(look, th);
 const scene = new THREE.Scene();
@@ -55,7 +58,7 @@ w.s.tanks.forEach((t, i) => {
   scene.add(r.root);
   for (let k = 0; k < 60; k++) r.update(1 / 60, { face: i ? -1 : 1, aim: i ? 140 : 42, slope: sl, dx: 0, dy: 0, ground: true, look: null, mood: 'calm', wind: 5, frozen: false, dirt: 0, hold: false });
 });
-sc.update(0.016, 3, cfg.map.water, 4); tv.update(0.001, 3);
+sc.update(0.016, 3, cfg.map.water, 4); sc.haze(scene.fog as THREE.Fog, rig.cam.position.z); tv.update(0.001, 3);
 gfx.render(scene, rig.cam, look, 0.016); gfx.render(scene, rig.cam, look, 0.016);
 console.log(`# calls ${gfx.renderer.info.render.calls} tris ${gfx.renderer.info.render.triangles}`);
-(window as any).ready = true;
+Object.assign(window, { ready: true, dbg: { gfx, scene, rig, look } });

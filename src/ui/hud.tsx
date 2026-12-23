@@ -185,11 +185,15 @@ class Marks {
   private at(n: number): { e: HTMLElement; i: HTMLElement; a: HTMLElement } { while (this.pool.length <= n) { const e = document.createElement('div'), a = document.createElement('b'), i = document.createElement('i'); e.className = 'mk'; e.append(a, i); this.root.append(e); this.pool.push({ e, i, a }); } return this.pool[n]; }
   update(app: App): void {
     const s = app.session!, st = s.world.s, R = app.view.rig, W = innerWidth, H = innerHeight, m = Math.max(26, H * 0.055);
+    // Stay clear of the player cards and the controls, and next to each other rather than on top of each other.
+    const top = R.safe.t * H + m * 0.8, bot = H - Math.max(m, R.safe.b * H + m * 0.8), put2: [number, number][] = [];
     let n = 0;
     const add = (x: number, y: number, kind: string, id: string, color: string): void => {
       const p = R.toScreen(x, y), px = p.u * W, py = p.v * H;
       if (px > -m * 0.4 && px < W + m * 0.4 && py > -m * 0.2 && py < H + m * 0.4) return;
-      const q = this.at(n++), cx = Math.max(m, Math.min(W - m, px)), cy = Math.max(m, Math.min(H - m, py));
+      const q = this.at(n++), cx = Math.max(m, Math.min(W - m, px)); let cy = Math.max(top, Math.min(bot, py));
+      for (let k = 0; k < 4 && put2.some(o => Math.abs(o[0] - cx) < m * 1.5 && Math.abs(o[1] - cy) < m * 1.75); k++) cy += (cy > (top + bot) / 2 ? -1 : 1) * m * 1.8;
+      put2.push([cx, cy]);
       put(q.e, 'display', 'block'); q.e.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0)`;
       put(q.e, '--t', color); put(q.a, 'transform', `rotate(${Math.round(Math.atan2(py - cy, px - cx) * 57.3)}deg)`);
       put(q.i, '@class', kind);

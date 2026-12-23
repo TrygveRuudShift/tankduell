@@ -154,6 +154,7 @@ export class App {
       audio.frame(dt, this.session.world);
     } else if (this.stage.on) { this.stage.frame(); this.view.frame(dt, 1); audio.frame(dt, null); }
     else if (this.attract) { this.attract.frame(dt); audio.frame(dt, null); if (this.attract.stage === 'over') this.startAttract(); }
+    audio.charge(this.session ? this.controls.charge : 0); audio.muffle(!!this.session && this.sheet !== null && !this.results);
     this.hudFrame?.(dt);
     if (!document.hidden && ms < 400) this.gfx.govern(ms);
   }

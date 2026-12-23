@@ -6,9 +6,10 @@
  * any delay and streams commands stamped with their tick, plus how far they have simulated. The other device follows and
  * never runs past that point. Phases nobody controls run freely on both sides.
  */
+import { Rng } from '../core/rng.ts';
 import { MODE } from '../data/modes.ts';
 import { CRITTER } from '../data/critters.ts';
-import { WEAPONS } from '../data/weapons.ts';
+import { WEAPON_LIST, WEAPONS } from '../data/weapons.ts';
 import type { MatchMsg, Peer, Tagged } from '../net/peer.ts';
 import { newBrain } from '../sim/ai.ts';
 import { hasAmmo } from '../sim/arms.ts';
@@ -94,13 +95,21 @@ export class Session {
   // ------------------------------------------------------------ rounds
   start(): this { this.begin(0); return this; }
 
+  /** Coins a player can spend between rounds: what they earned, plus an allowance so nobody shops with empty pockets. */
+  purse(i: number): number { const w = this.world.s, p = w.players[i]; return p.money + 200 + (w.winner >= 0 && w.winner !== p.team ? 120 : 0); }
+  /** A bot fills its basket with a mix of what it can afford. */
+  private botShops(i: number, buy: Record<string, number>, money: number): void {
+    const rng = new Rng((this.choice.seed ^ (this.round * 7919 + i * 104729)) >>> 0), stock = WEAPON_LIST.filter(d => d.price > 0 && !d.special && d.aim !== 'self' && d.id !== 'pea');
+    for (let n = 0; n < 6; n++) { const can = stock.filter(d => d.price <= money && !buy[d.id]); if (!can.length) return; const d = can[Math.floor(rng.next() * can.length)]; buy[d.id] = 1; money -= d.price; }
+  }
   private slots(): SlotConfig[] {
     const w = this.world as World | undefined, rules = this.rules;
     return this.choice.slots.map((c, i) => {
       if (!w || this.round === 0) return { ...c };
       const p = w.s.players[i], shop = rules.weapons === 'shop', buy = this.buys[i] ?? {};
-      let money = p.money; const ammo: Record<string, number> = {};
+      let money = shop ? this.purse(i) : p.money; const ammo: Record<string, number> = {};
       if (shop) {
+        if (c.ai || p.ai) this.botShops(i, buy, money);
         for (const k in p.ammo) if (p.ammo[k] > 0) ammo[k] = p.ammo[k];
         for (const k of Object.keys(buy).sort()) { const d = WEAPONS[k]; for (let n = 0; d && n < buy[k] && money >= d.price; n++) { money -= d.price; ammo[k] = (ammo[k] ?? 0) + (d.pack ?? 1); } }
       }

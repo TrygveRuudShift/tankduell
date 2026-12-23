@@ -32,9 +32,12 @@ function serviceWorker(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       const art = readdirSync(new URL('./public/art/', import.meta.url)).filter(f => /\.(webp|png)$/.test(f)).map(f => `art/${f}`);
-      const files = [...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'), 'manifest.webmanifest', ...art];
+      // Left out: code that only matters online, and letters hardly anyone needs. Those are kept once they have been used.
+      const files = [...Object.keys(bundle).filter(f => !/\.map$|\.woff$|cyrillic|vietnamese|assets\/(firebase|online)-|^index\.html$/.test(f)), 'manifest.webmanifest', ...art];
       const template = readFileSync(new URL('./src/sw.template.js', import.meta.url), 'utf8');
-      const stamp = Date.now().toString(36);
+      const h = createHash('sha256').update(template).update(files.join()).update(readFileSync(new URL('./index.html', import.meta.url)));
+      for (const f of art) h.update(readFileSync(new URL(`./public/${f}`, import.meta.url)));
+      const stamp = h.digest('hex').slice(0, 10);
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
@@ -54,7 +57,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 1200,
     rolldownOptions: {
       output: {
-        advancedChunks: {
+        codeSplitting: {
           groups: [
             { name: 'three', test: /node_modules[\\/]three/ },
             { name: 'firebase', test: /node_modules[\\/](@firebase|firebase|idb)/ },

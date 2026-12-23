@@ -4,12 +4,12 @@
  */
 import * as THREE from 'three';
 import '@fontsource/lilita-one';
-import { CRITTERS } from '../src/data/critters.ts';
+import { CRITTER, CRITTERS } from '../src/data/critters.ts';
 import { MAPS } from '../src/data/maps.ts';
 import { UNIT_LIST } from '../src/data/units.ts';
 import { WEAPON_LIST, WEAPONS } from '../src/data/weapons.ts';
 import { makeConfig, slot } from '../src/game/config.ts';
-import { hatModel, type Mood } from '../src/render/critterModel.ts';
+import { hatModel, HEADS, type Mood } from '../src/render/critterModel.ts';
 import { makeEnv } from '../src/render/env.ts';
 import { applyTheme, Gfx, newLook } from '../src/render/gfx.ts';
 import { HATS } from '../src/render/hats.ts';
@@ -209,6 +209,15 @@ const JOBS: Record<string, () => Out[]> = {
     const moods: Mood[] = ['calm', 'happy', 'worry', 'ko'], cells: HTMLCanvasElement[] = [];
     for (const m of moods) for (const c of CRITTERS) { const r = new TankRig(c.id, 'classic', 'none', '#ff7a2f'); settle(r, { mood: m, look: { x: 7, y: 1 } }); const o = r.critter; o.removeFromParent(); o.rotation.set(0, 0, 0); o.position.set(0, 0, 0); const g = new THREE.Group(); g.add(r.head); r.head.position.set(0, 0, 0); r.head.rotation.set(0.06, -0.98, 0); cells.push(shot(g, 176, 0.88)); r.dispose(); }
     return [{ file: 'critters.webp', url: url(sheet(cells, CRITTERS.length, 176), 'image/webp', 0.84) }];
+  },
+  /** Commander Quill, who leads Boot Camp: a snowy owl with a tin helmet. Only ever seen as a portrait. */
+  quill: () => {
+    HEADS.quill = HEADS.owl; CRITTER.quill = { ...CRITTER.owl, id: 'quill', colors: { fur: '#8ea2c6', belly: '#fbfcff', accent: '#ffa726' } };
+    const r = new TankRig('quill', 'classic', 'helmet', '#d8402f'); settle(r, { mood: 'smug', look: { x: 7, y: 2 } }); const o = r.critter; o.removeFromParent(); o.position.set(0, 0, 0); o.rotation.set(0.04, -0.86, 0);
+    for (const p of r.paws) p.visible = false;
+    const body = o.children.find(q => (q as THREE.Mesh).isMesh && q !== r.head)!; body.scale.set(1.12, 0.62, 1.16); body.position.y -= 0.02;
+    const c = shot(o, 288, 0.94); r.dispose();
+    return [{ file: 'quill.webp', url: url(c, 'image/webp', 0.86) }];
   },
   units: () => [{ file: 'units.webp', url: url(sheet(UNIT_LIST.map(u => { const r = new RobotRig(u.id, robotScale(u.id)); settle(r, { face: -1, aim: 155 }); const c = shot(r.root, 176); return c; }), 7, 176), 'image/webp', 0.84) }],
   hats: () => [{ file: 'hats.webp', url: url(sheet(HATS.filter(h => h.id !== 'none').map(h => shot(mesh(hatModel(h.id)!, 0.22, -0.55), 112)), 8, 112), 'image/webp', 0.84) }],
