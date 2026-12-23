@@ -302,7 +302,7 @@ export function generateTerrain(spec: MapSpec, seed: number): Terrain {
         const x = ix * CELL, y = iy * CELL;
         const rock = noise2(x / 11, y / 7, seed + 61) * 0.65 + noise2(x / 4.2, y / 3.6, seed + 62) * 0.35;
         if (rock > 0.735 || y < spec.water + 1.5 + noise1(x / 6, seed + 63) * 4) t.mat[i] = MAT.ROCK;
-        else if (icy && noise2(x / 13, y / 9, seed + 64) > 0.7) t.mat[i] = MAT.ICE;
+        else if (icy && noise2(x / 13, y / 9, seed + 64) > 0.77) t.mat[i] = MAT.ICE;
         else if (sweet && noise2(x / 12, y / 8, seed + 65) > 0.72) t.mat[i] = MAT.JELLY;
       }
     }

@@ -8,6 +8,7 @@ import { FOE_COLOR, TEAMS } from '../data/teams.ts';
 import { UNITS } from '../data/units.ts';
 import { WEAPONS } from '../data/weapons.ts';
 import { generateTerrain } from '../sim/mapgen.ts';
+import { Terrain } from '../sim/terrain.ts';
 import type { Ev, Prop, Tank } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { Rig } from './camera.ts';
@@ -121,16 +122,18 @@ export class GameView {
     this.fx = new Fx({ world: w, theme: th, p: this.p, d: this.d, b: this.b, rig: this.rig, look: this.look, tv: this.tv, decor: this.decor, sky: this.sky, labels: this.labels, calm: this.calm, slow: (k, s) => this.slow(k, s) }, scene);
     this.guide = new Guide(this.b);
     this.shells = new ShellViews(scene as unknown as THREE.Group, this.p, this.b, s => this.slotColor(s));
-    this.span = 0; this.cam.reset();
+    this.span = 0; this.fit(); this.cam.reset();
     for (const t of w.s.tanks) this.addTank(t);
     for (const p of w.s.props) this.addProp(p);
     const fresh = w.s.phase === 'intro' && w.s.pt < 30;
     if (intro && fresh) { this.cam.intro(w); let i = 0; for (const v of this.tanks.values()) { v.drop = 0.25 + i++ * 0.16; v.dropY = 95; } }
     else { this.rig.look(w.t.w / 2, w.t.h * 0.42, Math.min(w.t.w, 180)); this.rig.snap(); }
-    this.rig.update(0.016);
+    this.fit(); this.rig.update(0.016);
     this.aimSun(true);
     g.renderer.compile(scene, this.rig.cam);
   }
+
+  private fit(): void { const a = this.gfx.w / Math.max(1, this.gfx.h); if (Math.abs(a - this.rig.aspect) > 0.001) this.rig.setAspect(a); }
 
   unload(): void {
     if (!this.world) return;
@@ -271,8 +274,8 @@ export class GameView {
       case 'crate': break;
       case 'pick': if (v) { v.happy = 1.6; v.rig.cheerFor(0.8); } if (e.label) this.labels.note(e.x!, e.y! + 2, e.label, '#fff2c0'); break;
       case 'gift': if (WEAPONS[e.w]) this.labels.note(e.x!, e.y! + 3, WEAPONS[e.w].name + '!', '#ffd23e'); break;
-      case 'freeze': case 'chill': if (v && e.e === 'freeze') this.labels.word(v.x, v.y + 5, 'FROZEN!', '#bfeaff', 1.2); break;
-      case 'poison': if (v) this.labels.word(v.x, v.y + 5, 'POISONED!', '#b8f56a', 1); break;
+      case 'freeze': case 'chill': if (v && e.e === 'freeze') this.labels.word(v.x, v.y + 10, 'FROZEN!', '#bfeaff', 1.2); break;
+      case 'poison': if (v) this.labels.word(v.x, v.y + 10, 'POISONED!', '#b8f56a', 1); break;
       case 'plane': this.startPlane(e.x!, e.y!, e.d); break;
       case 'buff': if (v) this.labels.word(v.x, v.y + 6, e.k === 'double' ? 'DOUBLE TIME!' : 'EAGLE EYE!', '#ffd23e', 1.3); break;
       case 'ult': if (v && t) { this.slow(0.35, 0.4); this.fx.flash(this.colorOf(t), 0.3); v.rig.talk(1); this.fx.ring(v.x, v.y, 3, 24, L(this.colorOf(t), 1.8), 0.5); } break;
@@ -291,10 +294,11 @@ export class GameView {
 
   /** Boom Ball rebuilds the pitch after a goal. */
   private newGround(): void {
-    const w = this.world!, cfg = w.s.cfg, th = this.theme;
+    const w = this.world!, cfg = w.s.cfg, th = this.theme, fresh = new Terrain(w.t.w, w.t.h);
+    fresh.field.set(w.t.field); fresh.mat.set(w.t.mat);
     this.tv.group.removeFromParent(); this.tv.dispose(); this.decor.group.removeFromParent(); this.decor.dispose();
-    this.tv = new TerrainView(w.t, generateTerrain(cfg.map, cfg.seed), th, this.gfx.tier); this.scene.add(this.tv.group);
-    this.decor = new Decor(w.t, th, cfg.seed, cfg.map.water, this.gfx.tier, w.s.tanks); this.scene.add(this.decor.group);
+    this.tv = new TerrainView(w.t, fresh, th, this.gfx.tier); this.scene.add(this.tv.group);
+    this.decor = new Decor(w.t, th, cfg.seed + w.s.turn, cfg.map.water, this.gfx.tier, w.s.tanks); this.scene.add(this.decor.group);
     this.fx.setHost({ tv: this.tv, decor: this.decor });
   }
 
@@ -352,6 +356,7 @@ export class GameView {
 
     const lead = this.shells.lead(w);
     this.rig.shakeScale = this.calm;
+    this.fit();
     this.cam.update(real, w, lead);
     this.rig.update(real);
     this.aimSun();
@@ -377,7 +382,7 @@ export class GameView {
     this.missed(dt);
     for (const [id, q] of this.pend) { q.t -= real; q.age += real; if (q.t <= 0 || q.age > 0.5) { const n = Math.round(q.sum); if (n > 0) this.labels.number(q.x, q.y, `-${n}`, q.crit ? 'crit' : q.kind === 'poison' ? 'poison' : q.kind === 'fire' ? 'fire' : n >= 30 ? 'big' : 'std', Math.min(2.1, 0.95 + n * 0.018)); this.pend.delete(id); } }
 
-    this.fx.update(dt);
+    this.fx.update(dt, real);
     this.d.update(dt, w.t, s.waterY, 25 * s.grav, (x, y) => this.fx.splash(x, y, 0.4));
     this.b.update(dt);
     this.p.update(dt, s.wind, this.rig.cam, w.t, s.waterY);

@@ -124,10 +124,10 @@ export class Fx {
 
   private nuke(x: number, y: number, r: number): void {
     const h = this.h, p = h.p;
-    this.flash('#fff6d8', 1.15); this.shake(1); h.slow(0.35, 0.55);
+    this.flash('#fff6d8', 1.1); this.shake(1); h.slow(0.4, 0.5);
     h.tv.scorch(x, y, r * 1.1, 1, 1); h.decor.blast(x, y, r * 1.6, 1.4);
-    this.glow(x, y, r * 6, L('#ffe9b0', 4), 0.5, r * 7.5); this.light(x, y, '#ffc070', 900, 1.5); this.wave(x, y, r * 6, 2.6); this.wave(x, y, r * 3, 1.6);
-    this.ring(x, y, r, r * 9, L('#fff0c0', 2), 0.8); this.ring(x, y + r * 1.3, r * 0.5, r * 4, L('#ffd080', 1.4), 1.1, 0.6);
+    this.glow(x, y, r * 6, L('#ffd890', 2.2), 0.3, r * 7); this.light(x, y, '#ffc070', 900, 1.5); this.wave(x, y, r * 6, 2.6); this.wave(x, y, r * 3, 1.6);
+    this.ring(x, y, r, r * 8, L('#fff0c0', 1.3), 0.6, 0.7); this.ring(x, y + r * 1.3, r * 0.5, r * 4, L('#ffd080', 1.4), 1.1, 0.6);
     p.many(46, () => { const a = rnd(0, 6.28), v = rnd(0.2, 1) * r * 3.2; return { x, y, z: rnd(-4, 4), vx: Math.cos(a) * v, vy: Math.sin(a) * v + r * 0.5, drag: 3.6, life: rnd(0.7, 1.4), s: r * rnd(0.3, 0.6), s1: r * rnd(0.7, 1.1), tile: T.puff, rot: rnd(0, 6), spin: rnd(-1.5, 1.5), c: FIRE, a: 1, a1: 0.05, add: 0.15 }; });
     // Stem and cap of the mushroom.
     p.many(26, (i, n) => { const u = i / n; return { x: x + rnd(-1.6, 1.6), y: y + u * r * 1.2, z: rnd(-2.5, 2.5), vx: rnd(-1.5, 1.5), vy: r * (0.9 + u * 0.6), drag: 0.6, delay: 0.1 + u * 0.3, life: rnd(1.5, 2.6), s: r * 0.28, s1: r * 0.55, tile: T.puff, rot: rnd(0, 6), spin: rnd(-0.8, 0.8), c: [L('#ffd070', 1.8), L('#ff8a3a', 1.2), L('#9a7a6a'), L('#7a6c66')], a: 0.95 }; });
@@ -218,12 +218,13 @@ export class Fx {
     }
   }
 
-  update(dt: number): void {
+  /** Effects follow slow motion (dt); the screen flash always fades in real time. */
+  update(dt: number, real = dt): void {
     for (const s of this.lights) { s.t += dt; const u = Math.min(1, s.t / s.d); s.l.intensity = s.k * (1 - u) * (1 - u); if (u >= 1) s.l.position.y = -999; }
     const h = this.h;
     this.waves = this.waves.filter(w => (w.t += dt) < w.d);
     h.look.waves = this.waves.map(w => { const u = w.t / w.d, s = h.rig.toScreen(w.gx, w.gy), k = w.k0 * (1 - u) * (1 - u); return { x: s.u, y: 1 - s.v, r: ((w.gr * (0.1 + 0.9 * u)) / h.rig.height), k, w: 0.05 + u * 0.05 }; });
-    h.look.flash = Math.max(0, h.look.flash - dt * (h.look.flash > 0.6 ? 1.1 : 2.4));
+    h.look.flash = Math.max(0, h.look.flash - real * (h.look.flash > 0.6 ? 1.9 : 2.6));
   }
 }
 export { STYLE, SMOKE, FIRE, WHITE, pick };
