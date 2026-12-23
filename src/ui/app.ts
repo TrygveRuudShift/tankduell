@@ -70,6 +70,8 @@ export class App {
   /** Results panel visible, after the outro lines. */
   results = false;
   again = { me: false, them: false };
+  /** The guest asked the host for the next mission. */
+  asked = false;
   ideas: Extract<LobbyMsg, { k: 'idea' }> | null = null;
   /** What the host has selected, shown to the guest. */
   hostSet: Extract<LobbyMsg, { k: 'set' }> | null = null;
@@ -282,7 +284,7 @@ export class App {
       this.attract = null; this.stage.leave();
       const net = this.party === 'net' && choice.mode !== 'tutorial', local = net ? [this.mySlot] : choice.slots.map((s, i) => (s.ai ? -1 : i)).filter(i => i >= 0);
       if (this.screen !== 'match') this.trail.push(this.screen);
-      this.screen = 'match'; this.sheet = null; this.payout = null; this.results = false; this.again = { me: false, them: false }; this.ideas = null; this.talk = null; this.peek = -1; this.banners = []; this.banner = null; this.fresh.clear(); this.shopCart = {}; this.shopFor = local[0]; this.waitT = 0; this.recent = {}; this.betweenT = 0; this.planSeen = -1; this.planning = { slot: -1, mv: 0, jump: false, left: -1 };
+      this.screen = 'match'; this.sheet = null; this.payout = null; this.results = false; this.again = { me: false, them: false }; this.asked = false; this.ideas = null; this.talk = null; this.peek = -1; this.banners = []; this.banner = null; this.fresh.clear(); this.shopCart = {}; this.shopFor = local[0]; this.waitT = 0; this.recent = {}; this.betweenT = 0; this.planSeen = -1; this.planning = { slot: -1, mv: 0, jump: false, left: -1 };
       this.view.cam.mode = 'auto'; this.view.tags = true;
       this.session = new Session({ choice, local, host: !net || this.link.host, peer: net ? this.link.peer : null, view: this.view, friend: choice.mode !== 'tutorial' && (this.party === 'net' || this.party === 'local'), events: (e, w) => this.events(e, w), changed: () => this.changed(), finished: r => this.finished(r) });
       this.tutor = choice.mode === 'tutorial' ? new Tutor(this) : null;
@@ -439,7 +441,7 @@ export class App {
   }
   private relaunch(): void { const c = this.session!.choice; this.launch({ ...c, seed: c.mode === 'tutorial' ? c.seed : c.mode === 'horde' && this.stand.kind === 'daily' ? c.seed : this.seed() }); }
   get nextMission(): string | null { const id = this.session?.choice.mission; if (!id) return null; const i = MISSIONS.findIndex(m => m.id === id); return this.session!.report?.winner === 0 && MISSIONS[i + 1] ? MISSIONS[i + 1].id : null; }
-  goNext(): void { const n = this.nextMission; if (!n) return; this.camp.world = MISSION[n].world; if (this.party === 'net' && this.guest) { this.link.send({ k: 'idea', mode: 'mission', mission: n }); this.toast('Suggested the next mission'); return; } this.startMission(n); }
+  goNext(): void { const n = this.nextMission; if (!n) return; this.camp.world = MISSION[n].world; if (this.guest) { this.link.send({ k: 'idea', mode: 'mission', mission: n }); this.asked = true; this.bump(); return; } this.startMission(n); }
   /** Back to the menus. The party stays together. */
   quit(tell = true, sheet: Sheet | null = null): void {
     if (tell && this.party === 'net') this.link.send({ k: 'menu' });
@@ -497,7 +499,7 @@ export class App {
         if (what) this.toast(`${name} wants to play ${what}`, MODE[m.mode].icon, { label: 'Play', run: () => { if (m.mission) { this.camp.world = MISSION[m.mission].world; this.startMission(m.mission); } else if (m.mode === 'horde') this.startStand(); else { this.vs.mode = m.mode as ModeId; if (m.map) this.vs.map = m.map; this.keepSetup(); this.startVersus(); } } });
         break;
       }
-      case 'again': this.again.them = true; if (this.again.me && this.link.host && this.session) this.relaunch(); else if (this.session?.stage === 'over') this.toast(`${name} wants a rematch!`, 'heart'); break;
+      case 'again': this.again.them = true; if (this.again.me && this.link.host && this.session) this.relaunch(); else if (this.session?.stage === 'over') this.toast(`${name} wants ${this.session.report?.coop ? 'another go' : 'a rematch'}!`, 'heart'); break;
       case 'menu': if (this.session) { this.toast(`${name} went back to the menu`); this.quit(false); } break;
       case 'bye': this.forgetRoom(); this.toast('Your friend left'); if (this.party === 'net') { this.party = 'none'; if (this.session) this.quit(false); else this.refreshStage(); } break;
       default: break;

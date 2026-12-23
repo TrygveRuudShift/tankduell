@@ -168,8 +168,8 @@ export function Results(): JSX.Element | null {
     </div></div>
     <div class="row wrap foot"><Btn class="cream" g="home" onTap={() => app.quit()}>Menu</Btn><div class="grow" />
       {camp ? <Btn class="big green" g="two" onTap={() => app.quit(true, app.party === 'none' ? 'partner' : null)}>Find a friend</Btn> : <>
-        {next && <Btn class={app.guest ? 'cream' : 'big green'} g="next" onTap={() => app.goNext()}>Next mission</Btn>}
-        <Btn class={next && !app.guest ? 'cream' : `big${net && app.again.them ? ' pulse' : ''}`} g="redo" disabled={net && app.again.me} onTap={() => app.rematch()}>{net && app.again.me ? `Waiting for ${them}...` : net && app.again.them ? `${them} wants a rematch!` : r.coop ? 'Try again' : 'Rematch'}</Btn></>}
+        {next && <Btn class="big green" g="next" disabled={app.asked} onTap={() => app.goNext()}>{app.asked ? `Asked ${them}` : 'Next mission'}</Btn>}
+        <Btn class={`${next ? 'cream' : 'big'}${net && app.again.them ? ' pulse' : ''}`} g="redo" disabled={net && app.again.me} onTap={() => app.rematch()}>{net && app.again.me ? `Waiting for ${them}...` : net && app.again.them ? (r.coop ? `${them} wants another go!` : `${them} wants a rematch!`) : r.coop ? 'Try again' : 'Rematch'}</Btn></>}
     </div>
   </div></div>;
 }

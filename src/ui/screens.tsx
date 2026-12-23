@@ -21,7 +21,9 @@ import { BOT_LEVELS, today, useApp, type App } from './app.ts';
 import { Btn, Chip, Coins, Ha, Ic, Modal, Po, Pt, Stars, Top, Un, type Style } from './bits.tsx';
 import { G } from './glyphs.tsx';
 
-const bg = (f: string): Style => ({ backgroundImage: `url(/art/${f}.webp)` });
+/** A preview page that may not talk to the network: `VITE_ONE_DEVICE=1 npx vite build --base ./`. */
+const ONE_DEVICE = !!import.meta.env.VITE_ONE_DEVICE;
+const bg = (f: string): Style => ({ backgroundImage: `url(${import.meta.env.BASE_URL}art/${f}.webp)` });
 
 // ---------------------------------------------------------------- title
 export function Logo({ small }: { small?: boolean }): JSX.Element { return <div class={`logo${small ? ' small' : ''}`}><b aria-label="Tankduell">{[...'TANKDUELL'].map((c, i) => <i key={i} style={{ animationDelay: `${i * 0.05}s` }}>{c}</i>)}</b>{!small && <em>Critters. Cannons. Craters.</em>}</div>; }
@@ -78,7 +80,7 @@ export function Partner(): JSX.Element {
   const row = ({ g, name, text, run, c }: { g: string; name: string; text: string; run: () => void; c: string }): JSX.Element => <button type="button" class="choice" style={{ '--c': c } as Style} onClick={() => { audio.ui('tap'); run(); }}><G n={g} /><span><b>{name}</b><span>{text}</span></span></button>;
   return <Modal title="Who is playing?" onClose={() => app.open(null)} w="34rem">
     {row({ g: 'pad', c: '#ef6a3a', name: 'Same device', text: 'Take turns on one screen.', run: () => app.setParty('local') })}
-    {row({ g: 'globe', c: '#19a0ac', name: 'Two devices', text: 'Online with a code, or on the same Wi-Fi.', run: () => { const s = app.sheet; void s; app.sheet = null; app.go('together'); } })}
+    {row({ g: 'globe', c: '#19a0ac', name: 'Two devices', text: ONE_DEVICE ? 'Works in the published game, not in this preview.' : 'Online with a code, or on the same Wi-Fi.', run: () => { if (ONE_DEVICE) return; const s = app.sheet; void s; app.sheet = null; app.go('together'); } })}
     {row({ g: 'bot', c: '#7a5bd0', name: 'A bot', text: 'Practice. It will not hold a grudge.', run: () => app.setParty('bot') })}
     <div class="row wrap"><span class="lbl">Bot skill</span>{BOT_LEVELS.map((l, i) => <Chip key={l} on={app.botLevel === i + 1} onTap={() => { app.botLevel = i + 1; app.keepSetup(); }}>{l}</Chip>)}</div>
     {app.party !== 'none' && <Btn class="cream" onTap={() => (app.party === 'net' ? app.leaveParty() : app.setParty('none'))}>{app.party === 'net' ? 'Leave this party' : 'Play alone'}</Btn>}

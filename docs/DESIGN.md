@@ -80,7 +80,7 @@ The connection has three forms that look the same to the game: the Wi-Fi server,
 
 ### Sound
 
-There are no sound files. `synth.ts` renders 138 effects and ten songs from short recipes in a worker at startup. Music has layers that come and go with the action, and critters babble in their own voice.
+There are no sound files. `synth.ts` renders about 140 effects and ten songs from short recipes in a worker at startup. Music has layers that come and go with the action, and critters babble in their own voice.
 
 ### Interface
 

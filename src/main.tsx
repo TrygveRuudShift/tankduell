@@ -24,6 +24,6 @@ async function start(): Promise<void> {
 }
 start().catch(e => { console.error(e); sorry('Something went wrong while starting the game.<br><a href="/">Try again</a>'); });
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+if (import.meta.env.PROD && import.meta.env.BASE_URL === '/' && 'serviceWorker' in navigator) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 // Handy in the console and for automated checks.
 Object.assign(window, { tankduell: app, tankaudio: audio });

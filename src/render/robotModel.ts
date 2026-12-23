@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UNITS } from '../data/units.ts';
 import { cached, Kit, type V3 } from './kit.ts';
-import { belt, join, type RigInput } from './tankModel.ts';
+import { belt, join, Spring, type RigInput } from './tankModel.ts';
 import { toyMat, toyU, type ToyU } from './toy.ts';
 
 type Build = (k: Kit) => void;
@@ -191,6 +191,8 @@ export class RobotRig {
   private parts: { o: THREE.Object3D; p: Part }[] = [];
   private spec: Spec;
   private arms: Tentacles | null = null;
+  /** Things that hover lean into their speed and swing back when they stop. */
+  private sway = new Spring(0, 34, 6);
   private t = Math.random() * 20; private aim = 45; private yaw = 0; private gy = 0; private tilt = 0; private drive = 0; private fire = 0; private hurt = 0; private squash = 0; private kick = 0;
   readonly unit: string;
 
@@ -240,7 +242,8 @@ export class RobotRig {
     this.yawG.scale.x = flip ? -1 : 1;
     const hover = this.spec.bob ?? 0;
     this.body.position.y = hover ? Math.sin(t * 1.9) * hover : this.drive * Math.abs(Math.sin(t * 16)) * 0.09;
-    this.body.rotation.z = this.tilt + (hover ? -s.dx * 1.4 : 0) + Math.sin(t * 31) * this.hurt * 0.07 + (this.boss ? Math.sin(t * 1.2) * 0.012 : 0);
+    const speed = dt > 0 ? s.dx / dt : 0;
+    this.body.rotation.z = this.tilt + (hover ? this.sway.to(-Math.max(-0.3, Math.min(0.3, speed * 0.02)), dt) : 0) + Math.sin(t * 31) * this.hurt * 0.07 + (this.boss ? Math.sin(t * 1.2) * 0.012 : 0);
     const q = Math.sin(this.squash * 11) * this.squash * 0.28;
     this.body.scale.set(1 + q * 0.6, 1 - q, 1);
     this.aim = damp(this.aim, s.aim, 16, dt);

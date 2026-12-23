@@ -121,7 +121,7 @@ const FLAG_FS = /* glsl */`uniform vec3 uC,uLit; varying vec2 vU; varying float 
 /** How big the critter is compared to its tank. */
 const SIZE = 1.32;
 const damp = (a: number, b: number, k: number, dt: number): number => a + (b - a) * (1 - Math.exp(-k * dt));
-class Spring {
+export class Spring {
   v = 0; x: number; k: number; d: number;
   constructor(x = 0, k = 160, d = 14) { this.x = x; this.k = k; this.d = d; }
   to(t: number, dt: number): number { const n = Math.max(1, Math.ceil(dt / 0.012)); for (let i = 0; i < n; i++) { this.v += (this.k * (t - this.x) - this.d * this.v) * (dt / n); this.x += this.v * (dt / n); } return this.x; }
