@@ -133,6 +133,11 @@ class Chunk {
 // Edge pairs per marching-squares case. Edges: 0 bottom, 1 right, 2 top, 3 left.
 const SEGS: number[][] = [[], [3, 0], [0, 1], [3, 1], [1, 2], [3, 2, 1, 0], [0, 2], [3, 2], [2, 3], [2, 0], [0, 3, 2, 1], [2, 1], [1, 3], [1, 0], [0, 3], []];
 
+/** Grid offsets within reach of the back wall margin: dx, dy, distance in world units. */
+const RING: number[] = [];
+for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (x * x + y * y <= 17) RING.push(x, y, Math.hypot(x, y) * CELL);
+const MARGIN = 1.35;
+
 export class TerrainView {
   group = new THREE.Group();
   data: Uint8Array;
@@ -268,13 +273,24 @@ export class TerrainView {
       if (n) { m[k] = (rock / n) * 255; m[k + 1] = 128 + (s / n) * 127; m[k + 2] = 128 + (b / n) * 127; } else { m[k] = 0; m[k + 1] = m[k + 2] = 128; }
     }
   }
-  /** Opens the far end of the slab too, a little narrower than the hole in front. */
-  private cutBack(cx: number, cy: number, r: number): void {
-    if (r < 2.6) return;
-    const { nx, ny } = this.t, R = (r - 1.1) * 0.74, m = this.mdata, e = R + 3;
-    const x0 = Math.max(0, Math.floor((cx - e) * INV_CELL)), x1 = Math.min(nx - 1, Math.ceil((cx + e) * INV_CELL)), y0 = Math.max(0, Math.floor((cy - e) * INV_CELL)), y1 = Math.min(ny - 1, Math.ceil((cy + e) * INV_CELL));
+  /**
+   * Opens the far end of the slab behind a hole. The opening is the whole hole, however many shots it took, pulled in
+   * by a fixed margin, so there is always a clean rim of crater wall around it.
+   */
+  private cutBack(x0: number, y0: number, x1: number, y1: number): void {
+    const { nx, ny, field: f } = this.t, m = this.mdata, R = 4;
+    x0 = Math.max(0, x0 - R); y0 = Math.max(0, y0 - R); x1 = Math.min(nx - 1, x1 + R); y1 = Math.min(ny - 1, y1 + R);
     for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
-      const k = (iy * nx + ix) * 4 + 3, v = ISO + (Math.hypot(ix * CELL - cx, iy * CELL - cy) - R) * SDF_SCALE;
+      const i = iy * nx + ix, k = i * 4 + 3;
+      if (f[i] >= ISO || m[k] < 90) continue;
+      let d = 2.2;
+      for (let q = 0; q < RING.length; q += 3) {
+        const jx = ix + RING[q], jy = iy + RING[q + 1];
+        if (jx < 0 || jy < 0 || jx >= nx || jy >= ny) continue;
+        const v = f[jy * nx + jx];
+        if (v > ISO) { const e = RING[q + 2] - (v - ISO) / SDF_SCALE; if (e < d) d = e; }
+      }
+      const v = ISO + (MARGIN - d) * SDF_SCALE;
       if (v < m[k]) m[k] = Math.max(0, v);
     }
   }
@@ -316,7 +332,8 @@ export class TerrainView {
       t.dirty.length = 0;
       this.texDirty = true;
     }
-    if (t.cuts.length) { if (!all) for (const [x, y, r] of t.cuts) this.cutBack(x, y, r); t.cuts.length = 0; this.texDirty = true; }
+    if (!all) for (const [x0, y0, x1, y1] of rects) this.cutBack(x0, y0, x1, y1);
+    t.cuts.length = 0;
     // Girders and dirt fill the back in again where they land.
     for (const [x0, y0, x1, y1] of all ? [] : rects) for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) { const i = iy * t.nx + ix; if (t.field[i] > this.mdata[i * 4 + 3] && t.mat[i] === 6) this.mdata[i * 4 + 3] = t.field[i]; }
     for (const c of this.chunks) if (c.dirty) this.rebuild(c);

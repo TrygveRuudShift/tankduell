@@ -70,7 +70,7 @@ export const SHARP = /* glsl */`
   gl_FragColor.a=clamp(1.+(vWZ+26.)/BACKDROP,0.,1.);
   #endif`;
 export function toyMat(u: ToyU = toyU(), extra: Partial<THREE.MeshStandardMaterialParameters> = {}, backdrop = 0): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMap: env ?? undefined, envMapIntensity: 0.8, ...extra });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMap: env ?? null, envMapIntensity: 0.8, ...extra });
   m.userData.u = u;
   if (backdrop) m.defines = { ...m.defines, BACKDROP: backdrop.toFixed(1) };
   m.onBeforeCompile = sh => {
@@ -89,7 +89,7 @@ vWZ=(modelMatrix*q).z; }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vU; varying float vWZ;\n${PAINT_FN}`)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-        float ro=vM.x,me=vM.y; vec3 em=diffuseColor.rgb*vM.z*3.2*uGlow;
+        float ro=vM.x,me=vM.y; vec3 em=mix(diffuseColor.rgb,diffuseColor.rgb*diffuseColor.rgb*1.25,.55)*vM.z*1.75*uGlow; diffuseColor.rgb*=1.-vM.z*.45;
         if(vM.w>.8){ float pr,pm; vec3 pe=vec3(0.); diffuseColor.rgb=paintJob(vOP,pr,pm,pe); ro=pr; me=pm; em=pe; }
         else if(vM.w>.4){ diffuseColor.rgb=uC1; ro=.38; }
         if(vU>.001){ float k=abs(fract(vU*1.55-uBelt)-.5); diffuseColor.rgb*=.45+.75*smoothstep(.16,.24,k); }
