@@ -1,1 +1,35 @@
-{"name":"tankduell","version":"1.0.0","private":true,"scripts":{"start":"node server.js","test":"node --test"},"engines":{"node":">=18"}}
+{
+  "name": "tankduell",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tankduell: turn-based 2.5D artillery for two. Critters, cannons, craters.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "prestart": "node scripts/ensure-build.mjs",
+    "start": "node server/lan.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec tests/*.test.ts",
+    "deploy": "firebase deploy"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
+    "firebase": "^13.5.1",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}
