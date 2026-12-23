@@ -228,6 +228,8 @@ export class TankRig {
   jolt(x: number): void { this.tilt.v += x; this.nod.v += x * 2; }
   cheerFor(s: number): void { this.cheer = Math.max(this.cheer, s); }
   duckFor(k: number): void { this.duck = Math.max(this.duck, k); }
+  /** No headroom: the critter pulls its head in. */
+  low = false;
   talk(s: number): void { this.talkT = Math.max(this.talkT, s); }
   snapAim(face: number, aim: number): void { this.elev = aim; this.yaw = Math.cos(aim * Math.PI / 180) >= 0 ? 0 : Math.PI; this.hullYaw = face >= 0 ? 0 : Math.PI; }
 
@@ -265,7 +267,7 @@ export class TankRig {
     this.lean = damp(this.lean, steep, 8, dt);
     this.duck = Math.max(0, this.duck - dt * 1.6);
     this.cheer = Math.max(0, this.cheer - dt);
-    this.hy = damp(this.hy, this.duck > 0 ? -0.72 : 0, 12, dt);
+    this.hy = damp(this.hy, this.low ? -1.15 : this.duck > 0 ? -0.72 : 0, 12, dt);
     const hop = this.cheer > 0 ? Math.abs(Math.sin(t * 11)) * 0.32 : 0, breath = frozen ? 0 : Math.sin(t * 2.4);
     const nod = this.nod.to(0, dt);
     this.critter.position.set(-0.52 - this.lean * 0.55, 1.5 + this.hy + hop + breath * 0.02, -this.lean * 0.25 * side);

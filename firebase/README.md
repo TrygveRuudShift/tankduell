@@ -1,51 +1,61 @@
-# Ridge Duel on Firebase
+# Tankduell on Firebase
 
-This folder hosts Ridge Duel on Firebase: the page is served by Firebase Hosting and each game room is one Cloud Firestore document. Both fit in the free Spark plan. `firebase.json` in the repository root points at this folder.
-
-| File | What it is |
+| Part | What it does |
 |---|---|
-| `public/index.html` | The page that gets hosted. Generated, do not edit by hand. |
-| `connect.js` | The Firestore networking that replaces the game's own `connect()`. |
-| `build.mjs` | Builds `public/index.html` from the game page. |
-| `firestore.rules` | Security rules for the rooms. |
+| **Hosting** | Serves the built game from `dist/`. Site name `tankduell`, so the address is <https://tankduell.web.app>. |
+| **Firestore** | Introduces two devices to each other. `firestore.rules` in this folder decides who may do what. |
 
-## Put it live (once)
+Both fit in the free Spark plan. `firebase.json` in the repository root ties them together.
 
-1. Create a project at <https://console.firebase.google.com>.
-2. In the project, open **Build → Firestore Database** and create a database (production mode, any region).
-3. In **Project settings → Your apps**, add a **Web** app and tick **Also set up Firebase Hosting**.
-4. On your computer, in the repository root:
-
-   ```sh
-   npm install -g firebase-tools
-   firebase login
-   firebase use --add      # pick the project; this writes .firebaserc, which is fine to commit
-   firebase deploy
-   ```
-
-`firebase.json` publishes to the Hosting site named `tankduell`, so the game is then at `https://tankduell.web.app`. Deploy everything, not only Hosting: without the Firestore rules the game cannot save rooms. Opening the page makes a new room and puts the room code in the link; sharing that link is the invitation.
-
-## After the game changes
+## Publish
 
 ```sh
-node firebase/build.mjs     # rebuilds public/index.html from site/worker/assets/index.html
-firebase deploy
+npm install
+npm run deploy
 ```
 
-`build.mjs` also accepts a path to another copy of the game page, such as one saved from the Claude artifact. It stops with an error if the game's code no longer has the parts it replaces.
+The first time, this signs you in, asks for the Firebase project and writes `.firebaserc`, which is fine to commit. After that it builds the game and publishes both the page and the rules.
 
-To deploy on every push to `main` instead, run `firebase init hosting:github` once (it needs admin rights on the GitHub repository). That workflow publishes Hosting only, so run `firebase deploy --only firestore:rules` yourself when the rules change.
+One-time setup, if the project is new:
+
+1. Create a project at <https://console.firebase.google.com>.
+2. **Build → Firestore Database → Create database**, production mode, any region. Without it the page works but nobody can open an online room.
+3. **Project settings → Your apps → Web app**, and tick **Also set up Firebase Hosting**.
+4. If your Hosting site has another name than `tankduell`, change `"site"` in `firebase.json`.
+
+The page reads the project's settings from Hosting itself (`/__/firebase/init.json`), so there are no keys in this repository. To host the page somewhere else, build with `VITE_FIREBASE_CONFIG='{"apiKey": …}'`.
+
+Only the page, or only the rules:
+
+```sh
+npm run deploy -- --only hosting
+npm run deploy -- --only firestore:rules
+```
+
+## Publish automatically from GitHub
+
+`.github/workflows/deploy.yml` runs the checks on every push. Pushes to `main` also publish the page once the repository has a secret:
+
+1. Google Cloud console → **IAM & Admin → Service accounts** → create an account with the roles **Firebase Hosting Admin** and **API Keys Viewer**, then create a JSON key for it.
+2. GitHub → **Settings → Secrets and variables → Actions** → add `FIREBASE_SERVICE_ACCOUNT` with the contents of that file. Only the owner of the repository can do this.
+
+The workflow leaves the rules alone. When `firestore.rules` changes, run the command above.
 
 ## Try it locally
 
 ```sh
-firebase emulators:start --project demo-ridge
+npm run build
+npx firebase-tools@16 emulators:start --project demo-tankduell
 ```
 
-Then open <http://127.0.0.1:5000>. On `localhost` and `127.0.0.1` the page talks to the Firestore emulator instead of the real database. The emulators need Java.
+Open <http://localhost:5000> in two windows. Projects whose name starts with `demo-` never touch the real Firebase; the page then talks to the Firestore emulator on port 8080. The emulator needs Java 25 or newer.
 
-## Good to know
+## How two devices find each other
 
-- There is no sign-in. Anyone who has a room's link can watch and play in that room, and could change its data. The rules stop rooms from being listed or deleted, keep each document in the game's shape, and stop a taken seat from being claimed by someone else.
-- Rooms are never cleaned up. Each one is a few kilobytes.
-- The Firebase SDK (version 13.4.0) loads from Google's CDN, and the project's settings come from Hosting at `/__/firebase/init.json`, so no keys are stored in this repository.
+1. The host writes `lobbies/{CODE}` with a WebRTC offer. The guest reads it and writes an answer.
+2. From then on they talk directly. On the same Wi-Fi that traffic never leaves the house.
+3. If no direct connection comes up within nine seconds, for example on a strict company network, messages pass through `lobbies/{CODE}/wire/{host|guest}` instead. The game is turn based, so it plays the same.
+
+A room is a few kilobytes. It is deleted when the host leaves, and a forgotten one can be reused after twelve hours. If you want forgotten rooms to disappear by themselves, add a **TTL policy** on `lobbies` for the field `exp` in the Firestore console.
+
+There is no sign-in. Anyone who knows a room's code can use that room, the same as sharing the link to play. The rules stop rooms from being listed, keep documents small and in the shape the game expects, and stop a taken seat from being claimed by someone else.

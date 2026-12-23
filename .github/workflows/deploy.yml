@@ -1,0 +1,50 @@
+# Checks every push. Pushes to main also go live on Firebase Hosting, once the repository has a FIREBASE_SERVICE_ACCOUNT secret.
+# How to make that secret: firebase/README.md
+name: Check and deploy
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - if: env.KEY == ''
+        run: echo "::notice::Not deployed. Add the FIREBASE_SERVICE_ACCOUNT secret to publish from here, see firebase/README.md."
+      - if: env.KEY != ''
+        uses: actions/checkout@v4
+      - if: env.KEY != ''
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - if: env.KEY != ''
+        run: |
+          npm ci
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json"
+          printf '%s' "$KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          project=$(node -p "JSON.parse(require('fs').readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8')).project_id")
+          npx --yes firebase-tools@16 deploy --only hosting --project "$project" --non-interactive

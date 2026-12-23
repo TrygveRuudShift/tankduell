@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-reporter=spec tests/*.test.ts",
     "test:rules": "npx --yes firebase-tools@16 emulators:exec --only firestore --project demo-tankduell \"node --test --test-reporter=spec tests/rules.test.ts\"",
-    "deploy": "firebase deploy"
+    "deploy": "node scripts/deploy.mjs"
   },
   "engines": {
     "node": ">=22.18"

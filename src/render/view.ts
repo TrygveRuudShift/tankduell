@@ -465,6 +465,7 @@ export class GameView {
     const live = this.aims.get(t.id), acting = s.actors.includes(t.id), a = live && acting && (s.phase === 'aim' || (s.phase === 'barrier' && this.guideFor === t.id)) ? live : null, def = a ? WEAPONS[a.w] : null;
     let aim = t.aim, face = t.face;
     if (a && def) { if (def.aim === 'target') { const dx = a.x - t.x, dy = a.y - t.y; aim = Math.max(20, Math.min(160, Math.atan2(Math.max(4, dy + Math.abs(dx) * 0.6), dx) / DEG)); face = dx >= 0 ? 1 : -1; } else if (def.aim !== 'self') { aim = a.a; face = Math.cos(a.a * DEG) >= 0 ? 1 : -1; } if (t.mv) face = t.mv; }
+    if (v.rig instanceof TankRig) v.rig.low = [2.5, 3.1, 3.7].some(k => w.t.sample(x, y + k * R) > 0);
     v.rig.update(dt, { face, aim, slope: v.slope, dx: (v.x - v.px) * (dt * 60), dy: 0, ground: t.ground && !air && t.mv !== 0 || (t.ground && Math.abs(v.x - v.px) > 0.001), look: this.gaze(t, v, lead, a), mood: this.mood(t, v, lead, acting, dt, air), wind: s.wind, frozen: t.frozen > 0, dirt: v.dirt, hold: held });
 
     this.shieldFrame(v, t, x, y, dt, true);
