@@ -39,11 +39,12 @@
   .top { flex-wrap: wrap; } .top h1 { font-size: 1.9rem; } .mark { position: static; margin-top: 1.4rem; } .logo.small b { font-size: 5rem; }
   .split.vs { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } .split.vs .modes { display: flex; overflow-x: auto; touch-action: pan-x; padding-bottom: .5rem; } .split.vs .mode { flex: none; width: 9.6rem; height: 6.8rem; } .top .tight > span { display: none; } .top .tight { padding: 0; width: 2.7em; height: 2.7em; min-height: 0; } .split.stand { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .split.camp { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .8fr) minmax(0, 1fr); } .worlds { order: 9; flex-basis: 100%; } .garage .tabs .chip { padding-inline: .35em; font-size: 1.02rem; }
-  .split.garage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .62fr) minmax(0, 1fr); } .together { grid-template-columns: minmax(0, 1fr); } .tro { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .split.garage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .62fr) minmax(0, 1fr); } .together { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; } .tro { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); }
   .opt { grid-template-columns: 7rem 1fr; } .tile { min-height: 10.5rem; } .home .plate { min-width: 9rem; } .badge i { width: 6.4rem; }
 }
 /* Phones held sideways: height is what we are short of. */
 @media (min-aspect-ratio: 1/1) and (max-height: 480px) {
   .tile { min-height: 7.6rem; } .plate { padding-top: .6rem; } .plate .nm { font-size: 1.3rem; } .plate .btn { position: absolute; left: calc(50% + 5rem); top: .5rem; } .plate .btn.pulse { position: static; }
+  .vs .how { order: 9; } .crit .po { --s: min(2.9rem, 100%) !important; } .crit .card { padding: .25rem .1rem .3rem; gap: .05rem; } .bio { gap: .35rem; padding-top: .5rem; }
   .fit .lead { font-size: 1.05rem; line-height: 1.28; } .top .btn.sq { font-size: 1.12rem; } .screen { gap: .6rem; } .btn.big { font-size: 1.5rem; }
 }

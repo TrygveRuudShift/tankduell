@@ -15,7 +15,7 @@ export interface ControlHost {
   act(a: Action): void;
   /** The player changed the aim or weapon. */
   aimed(): void;
-  clicked(kind: 'aim' | 'fire' | 'jump' | 'weapon' | 'no'): void;
+  clicked(kind: 'aim' | 'fire' | 'jump' | 'weapon' | 'no' | 'menu'): void;
   /** Showdown: changes the planned move, or flips the planned jump. */
   planMove(d: number, jump: boolean): void;
 }
@@ -35,12 +35,16 @@ export class Controls {
   private hold = 0;
   private jets = false;
   private gp: Record<number, boolean> = {};
+  /** Seconds until a held direction moves the highlight again. */
+  private again = 0;
+  private way = '';
   /** Hold-to-charge progress, 0..1, or -1 when idle. */
   charge = -1;
   /** Held fast-forward button. */
   ff = false;
   /** Last thing the player used, so hints can name the right control. */
   touch = matchMedia('(pointer: coarse)').matches;
+  pad = false;
 
   constructor(el: HTMLElement, host: ControlHost) {
     this.el = el; this.h = host;
@@ -49,12 +53,13 @@ export class Controls {
     el.addEventListener('contextmenu', e => e.preventDefault());
     el.addEventListener('wheel', e => { e.preventDefault(); if (!this.h.session || this.h.busy) return; const R = this.h.view.rig; R.zoom = clamp(R.zoom * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0016), 0.5, 2.6); }, { passive: false });
     addEventListener('keydown', e => this.key(e)); addEventListener('keyup', e => { this.held.delete(e.code); if (e.code === 'Space' || e.code === 'Enter') this.fireUp(); if (e.code === 'KeyW') this.jumpUp(); });
+    addEventListener('pointerdown', () => document.body.classList.remove('hop'), { capture: true, passive: true });
     addEventListener('blur', () => { this.held.clear(); this.pads = {}; this.fireUp(); this.jumpUp(); });
   }
 
   // ------------------------------------------------------------ pointer
   private down(e: PointerEvent): void {
-    this.touch = e.pointerType !== 'mouse';
+    this.touch = e.pointerType !== 'mouse'; this.pad = false;
     if (this.h.busy || !this.h.session) return;
     this.el.setPointerCapture(e.pointerId);
     this.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
@@ -145,9 +150,11 @@ export class Controls {
   private key(e: KeyboardEvent): void {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
-    this.touch = false;
+    this.touch = this.pad = false;
     if (e.code === 'Escape') { this.h.act('back'); e.preventDefault(); return; }
     if (e.code === 'KeyM' && !e.repeat) { this.h.act('mute'); return; }
+    const at = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.code);
+    if (at >= 0 && (this.h.busy || !this.h.session)) { e.preventDefault(); this.hop([-1, 1, 0, 0][at], [0, 0, -1, 1][at]); return; }
     if (this.h.busy || !this.h.session) { if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && tag !== 'BUTTON') { this.h.act('confirm'); e.preventDefault(); } return; }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Enter'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
@@ -184,19 +191,50 @@ export class Controls {
     if (this.charge >= 0 && s.cur) { this.charge = Math.min(1, this.charge + dt / 1.35); s.cur.p = 8 + this.charge * 92; this.h.aimed(); if (s.turnSlot < 0) this.charge = -1; }
   }
 
+  // ------------------------------------------------------------ menus without a pointer
+  /** Moves the highlight to the nearest button in a direction. Only what can be seen counts, plus the rest of the same list. */
+  hop(dx: number, dy: number): void {
+    document.body.classList.add('hop');
+    const now = document.activeElement as HTMLElement | null, here = now && now !== document.body && now.matches('button, input') && now.getClientRects().length ? now : null;
+    if (dx && here instanceof HTMLInputElement && here.type === 'range') { if (dx > 0) here.stepUp(); else here.stepDown(); here.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    const list = here?.closest('.scroll'), seen = (e: HTMLElement): boolean => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!t && e.contains(t); };
+    const all = [...document.querySelectorAll<HTMLElement>('#ui button:not(:disabled), #ui input')].filter(e => e !== here && e.getClientRects().length > 0 && (seen(e) || !!list?.contains(e)));
+    let to: HTMLElement | undefined, best = Infinity;
+    if (here && (seen(here) || list)) {
+      const a = here.getBoundingClientRect(), mid = (r: DOMRect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2], [ax, ay] = mid(a);
+      for (const e of all) {
+        const b = e.getBoundingClientRect(), [bx, by] = mid(b), ahead = (bx - ax) * dx + (by - ay) * dy;
+        if (ahead < 5) continue;
+        const gap = Math.max(0, dx ? (dx > 0 ? b.left - a.right : a.left - b.right) : dy > 0 ? b.top - a.bottom : a.top - b.bottom), side = Math.max(0, dx ? Math.max(b.top - a.bottom, a.top - b.bottom) : Math.max(b.left - a.right, a.left - b.right)), slip = Math.abs(dx ? by - ay : bx - ax), v = gap + side * 3 + slip * 0.35 + ahead * 0.1;
+        if (v < best) { best = v; to = e; }
+      }
+      if (!to) return;
+    } else to = all.find(e => e.matches('.btn.big, .tile, .perk')) ?? all[0];
+    if (!to) return;
+    to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest', inline: 'nearest' }); this.h.clicked('menu');
+  }
+
   private gamepad(dt: number): void {
-    const g = navigator.getGamepads?.()?.find(q => q && q.connected);
-    if (!g) return;
-    const s = this.h.session, hit = (i: number): boolean => { const d = !!g.buttons[i]?.pressed, was = this.gp[i]; this.gp[i] = d; return d && !was; }, off = (i: number): boolean => { const was = this.gp[i]; return !!was && !g.buttons[i]?.pressed; };
-    const x = g.axes[0] ?? 0, rx = g.axes[2] ?? 0, ry = -(g.axes[3] ?? 0);
+    // Two players on a sofa may each hold one. Whoever's turn it is, both work.
+    const l = (navigator.getGamepads?.() ?? []).filter(q => q?.connected && q.buttons.length > 9) as Gamepad[];
+    if (!l.length) return;
+    const down = (i: number): boolean => l.some(q => q.buttons[i]?.pressed), val = (i: number): number => Math.max(...l.map(q => q.buttons[i]?.value ?? 0)), axis = (i: number): number => l.reduce((m, q) => (Math.abs(q.axes[i] ?? 0) > Math.abs(m) ? q.axes[i] : m), 0);
+    const s = this.h.session, hit = (i: number): boolean => { const d = down(i), was = this.gp[i]; this.gp[i] = d; return d && !was; }, off = (i: number): boolean => !!this.gp[i] && !down(i);
+    const x = axis(0), y = axis(1), rx = axis(2), ry = -axis(3);
+    if (!this.pad && (Math.abs(x) > 0.5 || Math.hypot(rx, ry) > 0.5 || l.some(q => q.buttons.some(b => b.pressed)))) { this.pad = true; this.touch = false; }
     const upA = off(0), upB = off(1), start = hit(9), a = hit(0), b = hit(1), xb = hit(2), yb = hit(3), lb = hit(4), rb = hit(5), sel = hit(8);
     this.padDrive = Math.abs(x) > 0.45 ? (x > 0 ? 1 : -1) : 0;
     if (start) this.h.act('pause');
-    if (this.h.busy || !s) { if (a) { const f = document.activeElement as HTMLElement | null; if (f?.tagName === 'BUTTON') f.click(); else this.h.act('confirm'); } if (b) this.h.act('back'); return; }
+    if (this.h.busy || !s) {
+      const h = down(15) || x > 0.6 ? 1 : down(14) || x < -0.6 ? -1 : 0, v = down(13) || y > 0.6 ? 1 : down(12) || y < -0.6 ? -1 : 0, w = h || v ? `${h},${v}` : '';
+      const fresh = w !== this.way; this.way = w;
+      if (w && (fresh || (this.again -= dt) <= 0)) { this.again = fresh ? 0.38 : 0.13; if (h) this.hop(h, 0); else this.hop(0, v); }
+      if (a) { const f = document.activeElement as HTMLElement | null; if (f?.tagName === 'BUTTON' && f.closest('#ui')) f.click(); else this.h.act('confirm'); } if (b) this.h.act('back'); return;
+    }
     if (a) this.fireDown(); if (upA) this.fireUp(); if (b) this.jumpDown(); if (upB) this.jumpUp(); if (xb) this.h.act('arsenal'); if (yb) this.ult(); if (lb) this.cycle(-1); if (rb) this.cycle(1); if (sel) this.h.act('camera');
     const c = s.cur, t = s.actor;
     if (!c || !t) return;
-    const m = Math.hypot(rx, ry), dl = g.buttons[14]?.pressed ? 1 : g.buttons[15]?.pressed ? -1 : 0, dp = g.buttons[12]?.pressed ? 1 : g.buttons[13]?.pressed ? -1 : 0, tr = (g.buttons[7]?.value ?? 0) - (g.buttons[6]?.value ?? 0);
+    const m = Math.hypot(rx, ry), dl = down(14) ? 1 : down(15) ? -1 : 0, dp = down(12) ? 1 : down(13) ? -1 : 0, tr = val(7) - val(6);
     if (m > 0.35) { if (WEAPONS[c.w].aim === 'target') this.nudge(-rx * 70 * dt, ry * 70 * dt); else { c.a = normAngle(Math.atan2(ry, rx) / DEG); this.h.aimed(); } }
     if (dl || dp || Math.abs(tr) > 0.1) this.nudge(dl * 22 * dt, (dp * 26 + tr * 50) * dt);
   }

@@ -34,6 +34,8 @@ export const today = (): string => { const d = new Date(); return `${d.getFullYe
 const BOT_NAMES: Record<string, string> = Object.fromEntries(CRITTERS.map(c => [c.id, c.name]));
 export const BOT_LEVELS = ['Easy', 'Normal', 'Hard', 'Ruthless'];
 const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
+/** Internet play is loaded when somebody asks for it. */
+const online = (): Promise<typeof import('../net/online.ts')> => import('../net/online.ts').catch(() => { throw new Error(navigator.onLine ? 'Online play could not be loaded. Reload the page and try again.' : 'This device is offline. Check the connection and try again.'); });
 const COOP: ModeId[] = ['mission', 'horde', 'tutorial'];
 const TIPS = [
   'Drag further from your tank for more power.', 'Crates float down between turns. Weapons, repairs or a full special.', 'Falling hurts. Blow the ground out from under someone.',
@@ -105,7 +107,7 @@ export class App {
     this.controls = new Controls(world, {
       get session() { return app.session; }, view: this.view, get opt() { return save.opt; }, get busy() { return app.busy; },
       act: a => this.act(a), aimed: () => this.bumpAim(), planMove: (d, j) => this.planMove(d, j),
-      clicked: k => { if (k === 'weapon' || k === 'no') audio.ui(k === 'no' ? 'no' : 'tick'); if (k === 'fire') this.remember(); this.seen(k); if (k === 'weapon') this.bump(); },
+      clicked: k => { if (k === 'menu') { audio.unlock(); audio.ui('tick'); return; } if (k === 'weapon' || k === 'no') audio.ui(k === 'no' ? 'no' : 'tick'); if (k === 'fire') this.remember(); this.seen(k); if (k === 'weapon') this.bump(); },
     });
     this.applyOptions();
     this.gfx.onTier = () => { this.view.rebuild(); };
@@ -449,7 +451,7 @@ export class App {
   /** One id per tab, so two tabs in the same browser can play each other. It survives a reload. */
   private get netId(): string { try { const k = 'tankduell.tab', v = sessionStorage.getItem(k) ?? Math.random().toString(36).slice(2, 7); sessionStorage.setItem(k, v); return `${save.id}-${v}`; } catch { return save.id; } }
   async hostLan(code = ''): Promise<void> { await this.link.open('lan', () => lanRoom({ ...this.card, code, host: true }), false); this.noteRoom(); }
-  async hostOnline(code = ''): Promise<void> { const me = this.card; await this.link.open('online', async () => (await import('../net/online.ts')).hostOnline(me, code), false); this.noteRoom(); }
+  async hostOnline(code = ''): Promise<void> { const me = this.card; await this.link.open('online', async () => (await online()).hostOnline(me, code), false); this.noteRoom(); }
   /** Remembers the room for a while, so a reloaded page can get back in. */
   private noteRoom(): void { try { const r = this.link.room; if (r) sessionStorage.setItem('tankduell.room', JSON.stringify({ code: r.code, host: r.host, via: this.link.via, t: Date.now() })); } catch { /* fine */ } }
   private oldRoom(): { code: string; host: boolean; via: string } | null { try { const o = JSON.parse(sessionStorage.getItem('tankduell.room') ?? 'null'); return o && Date.now() - o.t < 15 * 60_000 ? o : null; } catch { return null; } }
@@ -460,7 +462,7 @@ export class App {
     if (this.screen !== 'together') this.go('together');
     const me = this.card;
     if (code.length === 4) await this.link.open('lan', () => lanRoom({ ...me, code, host: false }), true);
-    else await this.link.open('online', async () => (await import('../net/online.ts')).joinOnline(code, me), true);
+    else await this.link.open('online', async () => (await online()).joinOnline(code, me), true);
     this.noteRoom();
   }
   /** We came back to a match that is still running on the other device. */

@@ -107,8 +107,8 @@ function Weapons({ app, s, tall, quiet }: { app: App; s: Session; tall: boolean;
   return <div class="wbar ctl">
     {d && !quiet && <div class="wname" key={touch ? a.w : ''}><b>{d.name}</b><span>{text}{d.free && !plan ? ' Free action.' : ''}</span></div>}
     {(list.length > 1 || more > 0) && <div class="hand">
-      {list.map((k, i) => { const q = WEAPONS[k], n = p.ammo[k]; return <button key={k} type="button" class={`wc t${q.tier}${a?.w === k ? ' on' : ''}`} aria-label={`${q.name}${n > 0 ? `, ${n} left` : ''}`} aria-pressed={a?.w === k} onClick={() => { if (s.select(k)) { audio.ui('tick'); app.bump(); } }}><Ic id={k} />{q.free && !plan && <span class="fr">Free</span>}{app.fresh.has(`${slot}:${k}`) && <span class="new">New</span>}{!touch && i < 9 && <kbd>{i + 1}</kbd>}{n > 1 && <u>{n}</u>}</button>; })}
-      {more > 0 && <button type="button" class="wc more" aria-label="All weapons" onClick={() => { audio.ui('tap'); app.open('arsenal'); }}><G n="grid" /><u>{more}</u></button>}
+      {list.map((k, i) => { const q = WEAPONS[k], n = p.ammo[k]; return <button key={k} type="button" class={`wc t${q.tier}${a?.w === k ? ' on' : ''}`} aria-label={`${q.name}${n > 0 ? `, ${n} left` : ''}`} aria-pressed={a?.w === k} onClick={() => { if (s.select(k)) { audio.ui('tick'); app.bump(); } }}><Ic id={k} />{q.free && !plan && <span class="fr">Free</span>}{app.fresh.has(`${slot}:${k}`) && <span class="new">New</span>}{!touch && !app.controls.pad && i < 9 && <kbd>{i + 1}</kbd>}{n > 1 && <u>{n}</u>}</button>; })}
+      {more > 0 && <button type="button" class="wc more" aria-label="All weapons" onClick={() => { audio.ui('tap'); app.open('arsenal'); }}><G n="grid" /><u>{more}</u>{app.controls.pad && <kbd>X</kbd>}</button>}
     </div>}
     {touch && <Dial app={app} s={s} />}
   </div>;
@@ -129,9 +129,9 @@ function Act({ app, s }: { app: App; s: Session }): JSX.Element {
   const special = p && s.choice.mode !== 'golf' && s.choice.mode !== 'boomball' && s.choice.mode !== 'arms' && !plan, off = !plan && !trig && w.s.phase !== 'aim';
   return <div class="act ctl">
     {!c.touch && <Dial app={app} s={s} />}
-    {special ? <button type="button" class={`ult${a?.w === ult ? ' sel' : ''}`} data-k="ult" aria-label={`Special: ${WEAPONS[ult].name}`} title={WEAPONS[ult].name} onClick={() => c.ult()}><Ic id={ult} />{!c.touch && <kbd>R</kbd>}</button> : <i />}
+    {special ? <button type="button" class={`ult${a?.w === ult ? ' sel' : ''}`} data-k="ult" aria-label={`Special: ${WEAPONS[ult].name}`} title={WEAPONS[ult].name} onClick={() => c.ult()}><Ic id={ult} />{!c.touch && <kbd>{c.pad ? 'Y' : 'R'}</kbd>}</button> : <i />}
     <button type="button" class={`btn firebtn${trig ? ' trig' : ''}${plan ? ' green' : ''}`} disabled={off} data-k="fire" onPointerDown={e => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); c.fireDown(); }} onPointerUp={() => c.fireUp()} onPointerCancel={() => c.fireUp()} onClick={e => { if (e.detail === 0) { c.fireDown(); c.fireUp(); } }}>
-      <span>{off && w.s.phase === 'act' && w.s.retreat > 0 ? 'Move!' : label}</span>{!c.touch && !off && <kbd>Space</kbd>}
+      <span>{off && w.s.phase === 'act' && w.s.retreat > 0 ? 'Move!' : label}</span>{!c.touch && !off && <kbd>{c.pad ? 'A' : 'Space'}</kbd>}
       {c.charge >= 0 && <svg class="chg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" pathLength={100} data-k="chg" /></svg>}
     </button>
   </div>;
@@ -139,7 +139,7 @@ function Act({ app, s }: { app: App; s: Session }): JSX.Element {
 function Drive({ app, s }: { app: App; s: Session }): JSX.Element {
   const c = app.controls, plan = s.planSlot >= 0, jet = (s.actor?.jet ?? 0) > 0;
   const side = (d: -1 | 1, g: string, label: string): JSX.Element => <button type="button" class="btn teal" aria-label={label} onPointerDown={e => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); c.press(e.pointerId, d); }} onPointerUp={e => c.press(e.pointerId, 0)} onPointerCancel={e => c.press(e.pointerId, 0)} onLostPointerCapture={e => c.press(e.pointerId, 0)}><G n={g} /></button>;
-  if (!c.touch) return <div class="pad keys ctl"><div class="fuel"><i data-k="fuel" /></div><span><kbd>A</kbd><kbd>D</kbd> {plan ? 'move' : 'drive'}</span><span><kbd>W</kbd> {jet ? 'fly' : plan ? (app.planning.jump ? 'jump: yes' : 'jump: no') : 'jump'}</span></div>;
+  if (!c.touch) return <div class="pad keys ctl"><div class="fuel"><i data-k="fuel" /></div><span>{c.pad ? <kbd>Left stick</kbd> : <><kbd>A</kbd><kbd>D</kbd></>} {plan ? 'move' : 'drive'}</span><span><kbd>{c.pad ? 'B' : 'W'}</kbd> {jet ? 'fly' : plan ? (app.planning.jump ? 'jump: yes' : 'jump: no') : 'jump'}</span></div>;
   return <div class="pad ctl">
     <div class="fuel"><i data-k="fuel" /></div>
     {side(-1, 'left', 'Drive left')}{side(1, 'right', 'Drive right')}
@@ -150,19 +150,19 @@ function Drive({ app, s }: { app: App; s: Session }): JSX.Element {
 
 // ---------------------------------------------------------------- first-time hints
 function hint(app: App, s: Session): [string, string] | null {
-  const seen = save.seen, t = s.actor, a = s.cur, st = s.world.s, touch = app.controls.touch, tap = touch ? 'Tap' : 'Click';
+  const seen = save.seen, t = s.actor, a = s.cur, st = s.world.s, touch = app.controls.touch, pad = app.controls.pad, tap = touch ? 'Tap' : 'Click';
   if (!save.opt.hints || app.tutor || !t || !a || app.busy) return null;
   const d = WEAPONS[a.w];
-  if (s.planSlot >= 0) return seen.plan ? null : ['plan', touch ? 'Drag to aim and hold the arrows to plan a move. Then lock it in. Everyone moves at once.' : 'Drag to aim, plan a move with A and D, then lock it in. Everyone moves at once.'];
+  if (s.planSlot >= 0) return seen.plan ? null : ['plan', touch ? 'Drag to aim and hold the arrows to plan a move. Then lock it in. Everyone moves at once.' : pad ? 'Aim with the right stick, plan a move with the left one, then lock it in with A. Everyone moves at once.' : 'Drag to aim, plan a move with A and D, then lock it in. Everyone moves at once.'];
   if (st.phase === 'aim') {
-    if (d.aim === 'target' && !seen.target) return ['target', `${tap} the spot where it should go, then fire.`];
-    if (!seen.aim) return ['aim', s.choice.mode === 'golf' ? 'You are the ball. Drag to aim, further away for more power.' : save.opt.aim === 'sling' ? 'Pull back anywhere on the battlefield, like a slingshot.' : `${touch ? 'Drag' : 'Click and drag'} on the battlefield to aim. Further from your tank means more power.`];
-    if (!seen.fire) return ['fire', touch ? 'Looking good. Press FIRE.' : 'Looking good. Press Space.'];
+    if (d.aim === 'target' && !seen.target) return ['target', pad ? 'Move the marker with the right stick, then fire.' : `${tap} the spot where it should go, then fire.`];
+    if (!seen.aim) return ['aim', pad ? 'Point the right stick where you want to shoot. The triggers change the power.' : s.choice.mode === 'golf' ? 'You are the ball. Drag to aim, further away for more power.' : save.opt.aim === 'sling' ? 'Pull back anywhere on the battlefield, like a slingshot.' : `${touch ? 'Drag' : 'Click and drag'} on the battlefield to aim. Further from your tank means more power.`];
+    if (!seen.fire) return ['fire', touch ? 'Looking good. Press FIRE.' : `Looking good. Press ${pad ? 'A' : 'Space'}.`];
     if (d.free && !seen.free) return ['free', 'Free actions do not end your turn. Use it, then still take your shot.'];
-    if (st.players[t.slot].ult >= 100 && !seen.ult && !isUlt(a.w)) return ['ult', touch ? 'Your special is ready. Tap the glowing button.' : 'Your special is ready. Press R.'];
-    if (!seen.jump && st.turn > 2 && s.choice.mode !== 'golf') return ['jump', touch ? 'Hold the arrows to drive. The top one jumps.' : 'A and D drive, W jumps.'];
+    if (st.players[t.slot].ult >= 100 && !seen.ult && !isUlt(a.w)) return ['ult', touch ? 'Your special is ready. Tap the glowing button.' : `Your special is ready. Press ${pad ? 'Y' : 'R'}.`];
+    if (!seen.jump && st.turn > 2 && s.choice.mode !== 'golf') return ['jump', touch ? 'Hold the arrows to drive. The top one jumps.' : pad ? 'The left stick drives, B jumps.' : 'A and D drive, W jumps.'];
   }
-  if (s.world.canTrigger() && !seen.trigger) return ['trigger', touch ? 'Press the button again to set it off!' : 'Press Space again to set it off!'];
+  if (s.world.canTrigger() && !seen.trigger) return ['trigger', touch ? 'Press the button again to set it off!' : `Press ${pad ? 'A' : 'Space'} again to set it off!`];
   if (st.phase === 'act' && st.retreat > 40 && !seen.retreat) return ['retreat', 'You can still drive for a moment. Get out of there!'];
   return null;
 }
@@ -243,7 +243,7 @@ function frame(app: App, E: Map<string, HTMLElement>, marks: Marks | null, dt: n
   put(E.get('chg'), 'stroke-dashoffset', String(100 - app.controls.charge * 100));
   marks?.update(app);
   // Anything that changes which controls are shown. A difference means a re-render.
-  return `${st.phase}|${s.turnSlot}|${s.planSlot}|${s.turnSlot >= 0 && w.canTrigger()}|${a?.w}|${st.retreat > 0}|${app.controls.touch}|${app.controls.charge >= 0}|${st.tanks.length}|${st.m.wave ?? ''}|${st.cycle}|${boss?.id}|${st.tanks.reduce((n, q) => n + (q.dead ? 0 : q.hp / q.maxHp < 0.34 ? 1 : 100), 0)}|${(t?.jet ?? 0) > 0}|${app.busy}`;
+  return `${st.phase}|${s.turnSlot}|${s.planSlot}|${s.turnSlot >= 0 && w.canTrigger()}|${a?.w}|${st.retreat > 0}|${app.controls.touch}|${app.controls.pad}|${app.controls.charge >= 0}|${st.tanks.length}|${st.m.wave ?? ''}|${st.cycle}|${boss?.id}|${st.tanks.reduce((n, q) => n + (q.dead ? 0 : q.hp / q.maxHp < 0.34 ? 1 : 100), 0)}|${(t?.jet ?? 0) > 0}|${app.busy}`;
 }
 
 /** Tells the camera how much of the screen the controls take, so nobody has to aim from behind a button. */

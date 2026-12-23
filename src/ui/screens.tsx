@@ -27,7 +27,7 @@ const bg = (f: string): Style => ({ backgroundImage: `url(/art/${f}.webp)` });
 export function Logo({ small }: { small?: boolean }): JSX.Element { return <div class={`logo${small ? ' small' : ''}`}><b aria-label="Tankduell">{[...'TANKDUELL'].map((c, i) => <i key={i} style={{ animationDelay: `${i * 0.05}s` }}>{c}</i>)}</b>{!small && <em>Critters. Cannons. Craters.</em>}</div>; }
 export function Title(): JSX.Element {
   const app = useApp();
-  return <button type="button" class="screen title tap" onClick={() => { audio.ui('start'); app.enter(); }}><Logo /><span class="press">{app.controls.touch ? 'Tap to play' : 'Click to play'}</span></button>;
+  return <button type="button" class="screen title tap" onClick={() => { audio.ui('start'); app.enter(); }}><Logo /><span class="press">{app.controls.touch ? 'Tap to play' : app.controls.pad ? 'Press A to play' : 'Click to play'}</span></button>;
 }
 
 // ---------------------------------------------------------------- home
