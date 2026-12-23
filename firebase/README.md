@@ -19,9 +19,11 @@ The first time, this signs you in, asks for the Firebase project and writes `.fi
 One-time setup, if the project is new:
 
 1. Create a project at <https://console.firebase.google.com>.
-2. **Build → Firestore Database → Create database**, production mode, any region. Without it the page works but nobody can open an online room.
-3. **Project settings → Your apps → Web app**, and tick **Also set up Firebase Hosting**.
-4. If your Hosting site has another name than `tankduell`, change `"site"` in `firebase.json`.
+2. **Project settings → Your apps → Web app**, and tick **Also set up Firebase Hosting**.
+3. If your Hosting site has another name than `tankduell`, change `"site"` in `firebase.json`.
+4. The first deploy creates the Firestore database if the project has none, in Europe (`eur3`). A database can never be moved afterwards, so for another place change `"location"` in `firebase.json` first. A database that already exists is left where it is.
+
+Deploying replaces the page on that Hosting site and the Firestore rules of that project. If the project also serves something else, merge its rules into `firestore.rules` first.
 
 The page reads the project's settings from Hosting itself (`/__/firebase/init.json`), so there are no keys in this repository. To host the page somewhere else, build with `VITE_FIREBASE_CONFIG='{"apiKey": …}'`.
 
