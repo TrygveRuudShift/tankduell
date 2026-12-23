@@ -9,7 +9,7 @@
 import { MODE } from '../data/modes.ts';
 import { CRITTER } from '../data/critters.ts';
 import { WEAPONS } from '../data/weapons.ts';
-import type { Peer, MatchMsg } from '../net/peer.ts';
+import type { MatchMsg, Peer, Tagged } from '../net/peer.ts';
 import { newBrain } from '../sim/ai.ts';
 import { hasAmmo } from '../sim/arms.ts';
 import { missionStars } from '../sim/mission.ts';
@@ -34,6 +34,8 @@ export interface SessionOpts {
   finished?(r: Report): void;
 }
 export type Stage = 'play' | 'between' | 'over';
+/** Critter specials are aimed like weapons but charge up instead of using ammo. */
+export const isUlt = (w: string): boolean => w.startsWith('u_');
 export const EMOTES = ['Nice shot!', 'Oops!', 'Hurry up!', 'Good luck!', 'Ha ha ha!', 'No way!', 'Sorry!', 'Good game!'];
 
 export class Session {
@@ -49,6 +51,10 @@ export class Session {
   local: Set<number>;
   /** Only honoured when nobody else is waiting for us. */
   paused = false;
+  /** Stops our clock, for example while mission dialogue is up. The other device simply waits its turn. */
+  hold = false;
+  /** Runs the bots' turns quicker. Ignored online. */
+  fast = false;
   /** Aim of each local player, kept between turns. */
   aim: Record<number, Aim> = {};
   report: Report | null = null;
@@ -67,7 +73,7 @@ export class Session {
   private inbox = new Map<number, Cmd[]>();
   private horizon = 0;
   private sentH = -1; private sentAt = 0; private had = false;
-  private later: MatchMsg[] = [];
+  private later: Tagged[] = [];
   private bars = new Map<string, unknown>();
   private hashes = new Map<number, [number?, number?]>();
   private aimAt = 0; private aimKey = '';
@@ -78,9 +84,8 @@ export class Session {
 
   constructor(o: SessionOpts) {
     this.o = o; this.choice = o.choice; this.local = new Set(o.local);
-    this.first = 0;
-    if (o.peer) o.peer.onmsg = m => this.receive(m as MatchMsg);
   }
+  private tx(m: MatchMsg): void { this.o.peer?.send({ ...m, g: this.choice.seed }); }
 
   get rules() { return rulesFor(this.choice.mode, this.choice.rules); }
   get net(): boolean { return !!this.o.peer; }
@@ -108,10 +113,11 @@ export class Session {
     this.stage = 'play'; this.ready.clear(); this.buys = {}; this.doneT = 0;
     this.resetStream();
     this.o.view.load(this.world);
-    const late = this.later; this.later = [];
-    for (const m of late) this.receive(m);
+    this.replay();
     this.o.changed?.();
   }
+  /** Messages that arrived before we were ready for them. */
+  private replay(): void { const late = this.later; this.later = []; for (const m of late) this.receive(m); }
   private resetStream(): void {
     this.queue = []; this.out = []; this.mine = []; this.inbox.clear(); this.horizon = 0; this.sentH = -1; this.had = false; this.answers = {}; this.hashes.clear(); this.clock.reset(); this.waiting = 0; this.driving = 0;
     this.o.view.aims.clear(); this.o.view.guideFor = -1;
@@ -123,7 +129,7 @@ export class Session {
     const s = [...this.local];
     Object.assign(this.buys, buy);
     for (const k of s) this.ready.add(k);
-    this.o.peer?.send({ k: 'next', r: this.round, s, buy });
+    this.tx({ k: 'next', r: this.round, s, buy });
     this.maybeNext();
   }
   private maybeNext(): void {
@@ -144,7 +150,7 @@ export class Session {
       const loser = winner >= 0 || this.last.winner >= 0 ? this.choice.slots.findIndex(c => c.team !== this.last!.winner) : (this.first + 1) % this.choice.slots.length;
       this.first = Math.max(0, loser);
     } else if (mode === 'golf') { more = this.round + 1 < (rules.length || 3); this.first = (this.first + 1) % this.choice.slots.length; }
-    if (more) { this.stage = 'between'; this.maybeNext(); return; }
+    if (more) { this.stage = 'between'; this.replay(); if (this.stage === 'between') this.maybeNext(); return; }
     this.stage = 'over';
     this.report = buildReport(w.s.cfg, w, this.tally, { wins: [...this.wins], winner, friend: this.o.friend, stars: mode === 'mission' && s.winner === 0 ? missionStars(w).filter(Boolean).length : 0, round: this.round });
     this.o.finished?.(this.report);
@@ -156,9 +162,10 @@ export class Session {
     this.now += dt;
     const peerLive = this.o.peer && !this.lost;
     if (this.paused && !peerLive) { this.o.view.frame(0, 1); return; }
+    if (this.hold) { this.o.view.frame(dt, 1); return; }
     const w = this.world, c = w.controller(), remote = c >= 0 && !this.local.has(c) && !!this.o.peer;
     let pace = 1;
-    if (remote) pace = this.pace();
+    if (remote) pace = this.pace(); else if (this.fast && c < 0 && !this.o.peer) pace = 3;
     const n = this.clock.advance(dt, this.o.view.timeScale * pace, pace > 1.5 ? 12 : 6);
     let ran = 0;
     for (let i = 0; i < n; i++) { if (!this.step()) break; ran++; }
@@ -246,7 +253,7 @@ export class Session {
   answer(slot: number, v: unknown): void {
     if (!this.waitsFor(slot)) return;
     this.answers[slot] = v;
-    this.o.peer?.send({ k: 'bar', r: this.round, n: this.world.s.tick, s: slot, v });
+    this.tx({ k: 'bar', r: this.round, n: this.world.s.tick, s: slot, v });
     this.o.changed?.();
   }
 
@@ -265,7 +272,7 @@ export class Session {
   private prime(t: Tank): void {
     const w = this.world, p = w.s.players[t.slot], old = this.aim[t.slot];
     let weapon = old?.w ?? p.sel;
-    if (WEAPONS[weapon]?.special || !hasAmmo(w, t, weapon)) weapon = hasAmmo(w, t, p.sel) ? p.sel : Object.keys(p.ammo).find(k => p.ammo[k] !== 0) ?? 'pea';
+    if (isUlt(weapon) || !hasAmmo(w, t, weapon)) weapon = hasAmmo(w, t, p.sel) ? p.sel : Object.keys(p.ammo).find(k => p.ammo[k] !== 0) ?? 'pea';
     let foe: Tank | null = null, d = 1e9;
     for (const q of w.s.tanks) if (!q.dead && q.team !== t.team) { const r = Math.abs(q.x - t.x); if (r < d) { d = r; foe = q; } }
     this.aim[t.slot] = { id: t.id, w: weapon, a: t.aim, p: old?.p ?? 60, x: foe?.x ?? t.x + t.face * 40, y: foe?.y ?? t.y };
@@ -275,7 +282,7 @@ export class Session {
   select(weapon: string): boolean {
     const t = this.actor, a = this.cur;
     if (!t || !a) return false;
-    if (WEAPONS[weapon]?.special ? !this.ultReady(t.slot) || CRITTER[this.world.s.players[t.slot].critter].ult !== weapon : !hasAmmo(this.world, t, weapon)) return false;
+    if (isUlt(weapon) ? !this.ultReady(t.slot) || CRITTER[this.world.s.players[t.slot].critter].ult !== weapon : !hasAmmo(this.world, t, weapon)) return false;
     a.w = weapon;
     this.world.s.players[t.slot].ai || this.o.changed?.();
     return true;
@@ -288,11 +295,14 @@ export class Session {
     if (this.queue.some(c => c.c === 'fire' || c.c === 'ult')) return false;
     const q = { a: Math.round(a.a * 100) / 100, p: Math.round(a.p * 100) / 100, x: Math.round(a.x * 100) / 100, y: Math.round(a.y * 100) / 100 };
     if (this.driving) this.drive(0);
-    if (WEAPONS[a.w]?.special) this.queue.push({ c: 'ult', ...q }); else this.queue.push({ c: 'fire', w: a.w, ...q });
+    if (isUlt(a.w)) this.queue.push({ c: 'ult', ...q }); else this.queue.push({ c: 'fire', w: a.w, ...q });
     return true;
   }
   drive(d: Dir): void { if (d === this.driving) return; if (this.turnSlot < 0) { this.driving = 0; return; } this.driving = d; this.queue.push({ c: 'mv', d }); }
   jump(d: Dir = 0): void { this.send({ c: 'jump', d }); }
+  thrust(on: boolean): void { this.send({ c: 'thr', on: on ? 1 : 0 }); }
+  /** Ends the turn without firing. */
+  pass(): void { this.send({ c: 'skip' }); }
   trigger(): void { if (this.world.canTrigger()) this.send({ c: 'act' }); }
   plan(slot: number, mv: number, jump: number): void { const a = this.aim[slot]; if (a) this.answer(slot, { mv, jump, w: a.w, a: a.a, p: a.p, x: a.x, y: a.y } satisfies PlanCmd); }
 
@@ -307,14 +317,14 @@ export class Session {
       v.guideSeconds = this.rules.preview * w.s.players[t!.slot].mods.preview;
       if (this.o.peer && this.planSlot < 0) {
         const key = `${a!.w}|${a!.a.toFixed(1)}|${a!.p.toFixed(0)}|${a!.x.toFixed(0)}|${a!.y.toFixed(0)}`, every = this.o.peer.kind === 'relay' ? 2.5 : 0.09;
-        if (key !== this.aimKey && this.now - this.aimAt > every) { this.aimKey = key; this.aimAt = this.now; this.o.peer.send({ k: 'aim', r: this.round, id: t!.id, w: a!.w, a: +a!.a.toFixed(1), p: +a!.p.toFixed(1), x: +a!.x.toFixed(1), y: +a!.y.toFixed(1) }); }
+        if (key !== this.aimKey && this.now - this.aimAt > every) { this.aimKey = key; this.aimAt = this.now; this.tx({ k: 'aim', r: this.round, id: t!.id, w: a!.w, a: +a!.a.toFixed(1), p: +a!.p.toFixed(1), x: +a!.x.toFixed(1), y: +a!.y.toFixed(1) }); }
       }
     }
   }
   /** In co-op you can see where your partner is aiming. */
   private partner(): number { const w = this.world, t = w.active(); if (!w.coop || !t || t.slot < 0 || w.s.phase !== 'aim' || !this.o.view.aims.has(t.id) || w.s.players[t.slot].ai) return -1; this.o.view.guideSeconds = this.rules.preview; return t.id; }
 
-  emote(slot: number, i: number): void { this.o.view.emote(slot, EMOTES[i] ?? '...'); this.o.peer?.send({ k: 'emote', s: slot, i }); }
+  emote(slot: number, i: number): void { this.o.view.emote(slot, EMOTES[i] ?? '...'); this.tx({ k: 'emote', s: slot, i }); }
 
   // ------------------------------------------------------------ network
   private flush(): void {
@@ -327,13 +337,14 @@ export class Session {
   }
   private push(h: number): void {
     if (h === this.sentH && !this.out.length) return;
-    this.o.peer!.send({ k: 's', r: this.round, h, ...(this.out.length ? { c: this.out } : {}) });
+    this.tx({ k: 's', r: this.round, h, ...(this.out.length ? { c: this.out } : {}) });
     this.out = []; this.sentH = h; this.sentAt = this.now;
   }
 
-  receive(m: MatchMsg): void {
+  receive(m: Tagged): void {
     const w = this.world as World | undefined;
-    if ('r' in m && m.k !== 'snap' && (!w || m.r > this.round || (m.r === this.round && m.k === 'next' && this.stage !== 'between'))) { this.later.push(m); if (this.later.length > 4000) this.later.shift(); if (m.k !== 'next' || m.r !== this.round) return; }
+    if (m.k !== 'snap' && m.g !== undefined && m.g !== this.choice.seed) return;
+    if ('r' in m && m.k !== 'snap' && (!w || m.r > this.round || (m.r === this.round && m.k === 'next' && this.stage === 'play'))) { this.later.push(m); if (this.later.length > 4000) this.later.shift(); return; }
     if (!w) return;
     switch (m.k) {
       case 's': {
@@ -363,14 +374,14 @@ export class Session {
   private check(side: 0 | 1, turn: number, h: number): void {
     const p = this.hashes.get(turn) ?? [];
     p[side] = h; this.hashes.set(turn, p);
-    if (side === 0) this.o.peer!.send({ k: 'hash', r: this.round, n: turn, h });
+    if (side === 0) this.tx({ k: 'hash', r: this.round, n: turn, h });
     if (p[0] === undefined || p[1] === undefined) return;
     this.hashes.delete(turn);
     if (p[0] === p[1]) return;
     this.desyncs++;
-    if (!this.o.host) this.o.peer!.send({ k: 'need' });
+    if (!this.o.host) this.tx({ k: 'need' });
   }
-  sendSnap(): void { this.o.peer?.send({ k: 'snap', choice: this.choice, r: this.round, wins: this.wins, first: this.first, snap: this.world.snapshot() }); }
+  sendSnap(): void { this.tx({ k: 'snap', choice: this.choice, r: this.round, wins: this.wins, first: this.first, snap: this.world.snapshot() }); }
 
   /** Replaces our world with the other side's, then replays whatever we did after that point. */
   adopt(m: Extract<MatchMsg, { k: 'snap' }>): void {

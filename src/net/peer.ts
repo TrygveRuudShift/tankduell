@@ -28,7 +28,10 @@ export type LobbyMsg =
   | { k: 'full' }
   | { k: 'bye' };
 export type NetMsg = { k: 'ping'; t: number } | { k: 'pong'; t: number };
-export type Msg = MatchMsg | LobbyMsg | NetMsg;
+/** Match messages carry the match's seed as `g`, so stragglers from the last match cannot leak into the next one. */
+export type Tagged = MatchMsg & { g?: number };
+export type Msg = Tagged | LobbyMsg | NetMsg;
+export const isMatchMsg = (m: Msg): m is Tagged => m.k === 's' || m.k === 'aim' || m.k === 'bar' || m.k === 'hash' || m.k === 'need' || m.k === 'snap' || m.k === 'emote' || m.k === 'next';
 
 export interface Peer {
   kind: LinkKind;
