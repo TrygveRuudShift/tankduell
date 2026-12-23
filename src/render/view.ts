@@ -12,12 +12,13 @@ import { Terrain } from '../sim/terrain.ts';
 import type { Ev, Prop, Tank } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { Rig } from './camera.ts';
-import { bodyModel, HATS, hatModel, headModel, eyeMesh, type Mood } from './critterModel.ts';
+import { bodyModel, eyeMesh, headModel, type Mood } from './critterModel.ts';
 import { Decor } from './decor.ts';
 import { Director } from './director.ts';
 import { makeEnv } from './env.ts';
 import { Fx, L, pick, WHITE, type C3 } from './fx.ts';
 import { applyTheme, newLook, type Gfx, type Look } from './gfx.ts';
+import { Goals } from './goals.ts';
 import { Guide, type Aim } from './guide.ts';
 import { Labels } from './labels.ts';
 import { Beams, Debris, Particles, rnd, T } from './particles.ts';
@@ -77,6 +78,7 @@ export class GameView {
   private p!: Particles; private d!: Debris; private b!: Beams;
   private tv!: TerrainView; private sky!: Scenery; private decor!: Decor;
   private shells!: ShellViews;
+  private goals: Goals | null = null;
   private sun!: THREE.DirectionalLight;
   private env: THREE.Texture | null = null;
   private plane: { m: THREE.Mesh; x: number; y: number; d: number; t: number } | null = null;
@@ -98,7 +100,7 @@ export class GameView {
   colorOf(t: Tank): string { return t.slot >= 0 ? this.slotColor(t.slot) : FOE_COLOR; }
 
   // ------------------------------------------------------------ building a battlefield
-  load(w: World, intro = true): void {
+  load(w: World, intro: boolean | 'arrive' = true): void {
     this.unload();
     const g = this.gfx, cfg = w.s.cfg, th = THEMES[cfg.map.theme];
     this.world = w; this.theme = th;
@@ -125,7 +127,8 @@ export class GameView {
     this.span = 0; this.fit(); this.cam.reset();
     for (const t of w.s.tanks) this.addTank(t);
     for (const p of w.s.props) this.addProp(p);
-    const fresh = w.s.phase === 'intro' && w.s.pt < 30;
+    if (cfg.mode === 'boomball') { this.goals = new Goals(w.t.w, cfg.map.water + 12, t => TEAMS[t].color); scene.add(this.goals.group); }
+    const fresh = intro === 'arrive' || (w.s.phase === 'intro' && w.s.pt < 30);
     if (intro && fresh) { this.cam.intro(w); let i = 0; for (const v of this.tanks.values()) { v.drop = 0.25 + i++ * 0.16; v.dropY = 95; } }
     else { this.rig.look(w.t.w / 2, w.t.h * 0.42, Math.min(w.t.w, 180)); this.rig.snap(); }
     this.fit(); this.rig.update(0.016);
@@ -142,10 +145,25 @@ export class GameView {
     for (const e of this.ejects) e.rig.dispose();
     this.tanks.clear(); this.props.clear(); this.ejects = []; this.pend.clear(); this.aims.clear(); this.plane = null;
     this.shells.dispose(); this.p.dispose(); this.d.dispose(); this.b.dispose(); this.tv.dispose(); this.sky.dispose(); this.decor.dispose();
+    this.goals?.dispose(); this.goals = null;
     this.sun.shadow.map?.dispose(); this.env?.dispose(); this.labels.reset();
     this.world = null; this.guideFor = -1; this.slowT = 0; this.slowK = 1;
   }
   /** Same battlefield, new quality. */
+  /** Swaps one tank for a new look, on the menu stage. */
+  refit(slot: number): void {
+    const w = this.world, t = w?.s.tanks.find(k => k.slot === slot), v = t && this.tanks.get(t.id);
+    if (!w || !t) return;
+    if (v) { this.dropTank(v); this.tanks.delete(t.id); }
+    if (t.dead) { this.addTank(t); return; }
+    const n = this.addTank(t);
+    n.rig.thump(-7); n.happy = 1.6; (n.rig as TankRig).cheerFor?.(0.9);
+    this.fx.puffs(t.x, t.y, 9, 2.4, WHITE, { size: 1.7, up: 2 });
+  }
+  /** Lets a critter on the menu stage react. */
+  cheer(slot: number, seconds = 1.2): void { const t = this.world?.s.tanks.find(k => k.slot === slot), v = t && this.tanks.get(t.id); if (v) { v.happy = seconds; v.rig.cheerFor(seconds); } }
+  /** Where a tank is on the screen, 0..1 from the top left. */
+  spot(slot: number, up = 0): { u: number; v: number } | null { const t = this.world?.s.tanks.find(k => k.slot === slot && !k.dead); if (!t) return null; const s = this.rig.toScreen(t.x, t.y + up); return { u: s.u, v: s.v }; }
   rebuild(): void { const w = this.world; if (!w) return; const { x, y, w: ww } = this.rig; this.load(w, false); this.rig.x = x; this.rig.y = y; this.rig.w = ww; }
 
   private addTank(t: Tank): TankView {
@@ -282,10 +300,13 @@ export class GameView {
       case 'mud': break;
       case 'timeout': if (v) this.labels.word(v.x, v.y + 6, "TIME'S UP!", '#ffffff', 1.1); break;
       case 'acornGot': { const a = w.active(); const q = a && this.tanks.get(a.id); if (q) { q.happy = 2; q.rig.cheerFor(1.2); } break; }
-      case 'goal': case 'holed': for (const [id, k] of this.tanks) { const q = w.tank(id); if (q && k.hero && (e.e === 'goal' ? q.team === e.team : q.slot === e.slot)) { k.rig.cheerFor(2.6); k.happy = 3; } } if (e.e === 'goal') this.slow(0.3, 0.8); break;
+      case 'goal': case 'holed': for (const [id, k] of this.tanks) { const q = w.tank(id); if (q && k.hero && (e.e === 'goal' ? q.team === e.team : q.slot === e.slot)) { k.rig.cheerFor(2.6); k.happy = 3; } } if (e.e === 'goal') { this.slow(0.3, 0.8); this.goals?.score(1 - e.team); } break;
       case 'over': for (const [id, k] of this.tanks) { const q = w.tank(id); if (q && k.hero && !q.dead && (e.winner < 0 || q.team === e.winner)) { k.rig.cheerFor(6); k.happy = 9; } else if (k.hero) k.fear = 9; } break;
       case 'reveal': case 'freed': break;
-      case 'newmap': this.newGround(); break;
+      case 'newmap':
+        // Boss Rush moves to another world altogether. Boom Ball just gets a fresh pitch.
+        if (w.s.cfg.map.theme !== this.theme.id || w.t.w !== this.sky.width) this.load(w, 'arrive'); else this.newGround();
+        break;
     }
     // The shot is done. Anyone who was not hit gets to be smug about it.
     if (e.e === 'boom' || e.e === 'fizzle' || e.e === 'splash') this.missT = 1.1;
@@ -353,6 +374,8 @@ export class GameView {
     this.tv.update(dt, time);
     this.sky.update(dt, time, s.waterY, s.wind);
     this.decor.update(dt, s.wind, s.waterY, (x, y) => this.fx.splash(x, y, 0.8));
+    this.goals?.update(real, time);
+    this.cam.focus = s.phase === 'barrier' ? this.guideFor : -1;
 
     const lead = this.shells.lead(w);
     this.rig.shakeScale = this.calm;
@@ -377,7 +400,7 @@ export class GameView {
 
     // Aim guide of whoever is playing on this device.
     const a = this.guideFor >= 0 ? w.tank(this.guideFor) : undefined, aim = this.guideFor >= 0 ? this.aims.get(this.guideFor) : undefined;
-    if (a && aim && s.phase === 'aim' && !a.dead) this.guide.draw(w, a, aim, this.p, time, L(this.colorOf(a), 1.2), this.guideSeconds);
+    if (a && aim && (s.phase === 'aim' || s.phase === 'barrier') && !a.dead) this.guide.draw(w, a, aim, this.p, time, L(this.colorOf(a), 1.2), this.guideSeconds);
     this.weather(dt);
     this.missed(dt);
     for (const [id, q] of this.pend) { q.t -= real; q.age += real; if (q.t <= 0 || q.age > 0.5) { const n = Math.round(q.sum); if (n > 0) this.labels.number(q.x, q.y, `-${n}`, q.crit ? 'crit' : q.kind === 'poison' ? 'poison' : q.kind === 'fire' ? 'fire' : n >= 30 ? 'big' : 'std', Math.min(2.1, 0.95 + n * 0.018)); this.pend.delete(id); } }
@@ -438,7 +461,7 @@ export class GameView {
     v.dirt = damp(v.dirt, Math.min(1, (1 - t.hp / t.maxHp) * 0.95), 3, dt);
 
     // Whose gun points where: live input beats the last simulated value.
-    const live = this.aims.get(t.id), acting = s.actors.includes(t.id), a = live && acting && s.phase === 'aim' ? live : null, def = a ? WEAPONS[a.w] : null;
+    const live = this.aims.get(t.id), acting = s.actors.includes(t.id), a = live && acting && (s.phase === 'aim' || (s.phase === 'barrier' && this.guideFor === t.id)) ? live : null, def = a ? WEAPONS[a.w] : null;
     let aim = t.aim, face = t.face;
     if (a && def) { if (def.aim === 'target') { const dx = a.x - t.x, dy = a.y - t.y; aim = Math.max(20, Math.min(160, Math.atan2(Math.max(4, dy + Math.abs(dx) * 0.6), dx) / DEG)); face = dx >= 0 ? 1 : -1; } else if (def.aim !== 'self') { aim = a.a; face = Math.cos(a.a * DEG) >= 0 ? 1 : -1; } if (t.mv) face = t.mv; }
     v.rig.update(dt, { face, aim, slope: v.slope, dx: (v.x - v.px) * (dt * 60), dy: 0, ground: t.ground && !air && t.mv !== 0 || (t.ground && Math.abs(v.x - v.px) > 0.001), look: this.gaze(t, v, lead, a), mood: this.mood(t, v, lead, acting, dt, air), wind: s.wind, frozen: t.frozen > 0, dirt: v.dirt, hold: held });
@@ -587,4 +610,4 @@ export class GameView {
 const MISS = ['Missed me!', 'Not even close!', 'Is that all?', 'Over here!', 'Nice crater.', 'My turn!', 'Whoosh!'];
 let RG: THREE.BufferGeometry | null = null;
 const ringGeo = (): THREE.BufferGeometry => (RG ??= new THREE.TorusGeometry(0.95, 0.32, 14, 30));
-void HATS; void hatModel;
+

@@ -426,6 +426,8 @@ export class Session {
     });
     this.maybeNext();
   }
+  /** Ends a match on this device right away. Never used online. */
+  concede(winner: number, reason: string): void { const w = this.world; if (w.s.phase === 'over') return; w.finish(winner, reason); this.after(); this.o.changed?.(); }
   get modeName(): string { return MODE[this.choice.mode].name; }
   get secondsLeft(): number { const t = this.world.s.timer; return t < 0 ? -1 : Math.ceil(t * DT); }
 }

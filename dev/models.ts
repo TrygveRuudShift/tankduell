@@ -1,12 +1,14 @@
 /** Development page: shows models side by side. Open /dev/models.html?set=critters while `npm run dev` is running. */
 import * as THREE from 'three';
 import { CRITTERS } from '../src/data/critters.ts';
-import { HATS, type Mood } from '../src/render/critterModel.ts';
+import type { Mood } from '../src/render/critterModel.ts';
+import { HATS } from '../src/render/hats.ts';
+import { PAINTS } from '../src/render/paints.ts';
 import { applyTheme, Gfx, newLook, type Tier } from '../src/render/gfx.ts';
 import { makeEnv } from '../src/render/env.ts';
 import { TankRig } from '../src/render/tankModel.ts';
 import { THEMES } from '../src/render/themes.ts';
-import { PAINTS, setToyEnv, toyMat } from '../src/render/toy.ts';
+import { setToyEnv, toyMat } from '../src/render/toy.ts';
 import { SHELL_MODEL, shellGeo } from '../src/render/shellModels.ts';
 import { PropRig } from '../src/render/propModels.ts';
 import { RobotRig, robotScale } from '../src/render/robotModel.ts';

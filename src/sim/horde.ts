@@ -1,4 +1,5 @@
 /** Last Stand: endless waves of robots with an upgrade card between each one. */
+import { BOSS_RUSH } from '../data/missions.ts';
 import { PERK, PERKS } from '../data/perks.ts';
 import { UNITS } from '../data/units.ts';
 import { generateTerrain, makePad } from './mapgen.ts';
@@ -15,8 +16,17 @@ const UNLOCK: [string, number][] = [['grunt', 1], ['rusher', 2], ['drone', 3], [
 const BOSSES = ['b_digger', 'b_scorp', 'b_zepp', 'b_baron'];
 const FIELDS: MapType[] = ['hills', 'mesa', 'arches', 'peak', 'towers', 'craters', 'islands', 'valley'];
 
+const rush = (w: World): boolean => w.s.cfg.mission === 'bossrush';
+
 function wave(w: World, n: number): void {
   const s = w.s, party = s.players.length;
+  if (rush(w)) {
+    const r = BOSS_RUSH[n - 1];
+    s.m.scale = 0;
+    deploy(w, [[r.boss, r.x, r.h], ...r.help], true);
+    w.emit('wave', { n, boss: true });
+    return;
+  }
   s.m.scale = Math.max(0, n - 4) * 1.5;
   const list: [string, number, number?][] = [];
   const side = (): number => (w.chance(0.5) ? w.range(0.72, 0.95) : w.range(0.05, 0.28));
@@ -95,19 +105,25 @@ export const hordeMode: ModeDef = {
     w.nextTurn();
   },
   knockout(w, t) { if (t.slot < 0) { w.s.score[0] += UNITS[t.unit]?.score ?? 10; } },
-  check(w) { return w.s.tanks.some(t => !t.dead && t.team === 0 && t.slot >= 0) ? null : { winner: 1, reason: 'overrun' }; },
+  check(w) {
+    const s = w.s;
+    if (rush(w) && s.m.wave >= BOSS_RUSH.length && !s.tanks.some(t => !t.dead && t.team === 1)) return { winner: 0, reason: 'bosses' };
+    return s.tanks.some(t => !t.dead && t.team === 0 && t.slot >= 0) ? null : { winner: 1, reason: 'overrun' };
+  },
 };
 
 function next(w: World): void {
   const s = w.s, n = ++s.m.wave;
   s.score[1] = n;
-  if (n > 1 && n % 5 === 1) {
+  if (n > 1 && (rush(w) || n % 5 === 1)) {
     // Fresh battlefield after every boss.
-    s.cfg.map = { ...s.cfg.map, type: FIELDS[Math.floor(n / 5) % FIELDS.length] };
+    s.cfg.map = rush(w) ? { ...BOSS_RUSH[n - 1].map } : { ...s.cfg.map, type: FIELDS[Math.floor(n / 5) % FIELDS.length] };
+    s.waterY = s.waterTo = s.cfg.map.water;
+    s.grav = (s.cfg.map.theme === 'lunar' ? 0.5 : 1) * (w.has('lowgrav') ? 0.5 : 1);
     w.t = generateTerrain(s.cfg.map, s.cfg.seed + n * 77);
-    s.props = []; s.clouds = [];
+    s.props = []; s.clouds = []; s.flames = [];
     s.tanks = s.tanks.filter(t => t.slot >= 0);
-    const spots = pickSpots(w, s.tanks.length, w.t.w * 0.3, w.t.w * 0.7, 16);
+    const [x0, x1] = rush(w) ? [0.08, 0.38] : [0.3, 0.7], spots = pickSpots(w, s.tanks.length, w.t.w * x0, w.t.w * x1, 16);
     s.tanks.forEach((t, i) => { makePad(w.t, spots[i].x, spots[i].y); place(w, t, spots[i].x, spots[i].y + t.r + 0.1); t.ground = true; });
     scatterProps(w);
     w.emit('newmap', {});
@@ -116,8 +132,8 @@ function next(w: World): void {
   for (const t of s.tanks) {
     if (t.slot < 0) continue;
     // Fallen friends return with half health.
-    if (t.dead) { revive(w, t, 0.3, 0.7); t.hp = Math.round(t.maxHp / 2); }
-    else if (n > 1) healTank(w, t, t.maxHp * 0.12);
+    if (t.dead) { revive(w, t, rush(w) ? 0.08 : 0.3, rush(w) ? 0.4 : 0.7); t.hp = Math.round(t.maxHp / 2); }
+    else if (n > 1) healTank(w, t, t.maxHp * (rush(w) ? 0.4 : 0.12));
     t.shield = Math.max(t.shield, s.players[t.slot].mods.shieldStart);
   }
   wave(w, n);

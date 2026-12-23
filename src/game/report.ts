@@ -56,7 +56,7 @@ export function buildReport(cfg: MatchConfig, w: World, tally: Tally, o: { wins:
   });
   const r: Report = {
     mode, versus: VERSUS.includes(mode), coop: w.coop, friend: o.friend, bossRush: cfg.mission === 'bossrush', winner: o.winner, reason: s.reason, wins: o.wins, score: s.score.slice(0, 2), round: o.round,
-    players, stars: o.stars, mission: cfg.mission ?? '', wave: s.m.wave ?? 0, secs: Math.round(tally.ticks / 60), koBy: tally.koBy, flags: tally.flags, awards: [],
+    players, stars: o.stars, mission: cfg.mission ?? '', wave: cfg.mission === 'bossrush' ? (o.winner === 0 ? 5 : (s.m.wave ?? 1) - 1) : s.m.wave ?? 0, secs: Math.round(tally.ticks / 60), koBy: tally.koBy, flags: tally.flags, awards: [],
   };
   r.awards = awards(r, tally);
   return r;

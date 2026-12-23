@@ -256,3 +256,13 @@ export const MISSIONS: MissionDef[] = [
   },
 ];
 export const MISSION: Record<string, MissionDef> = Object.fromEntries(MISSIONS.map(m => [m.id, m]));
+
+/** Boss Rush: every boss in a row, each on its home ground. `x` is a share of the map width, `h` a height for the ones that fly or swim. */
+export interface RushStage { boss: string; x: number; h?: number; map: MapSpec; help: [string, number, number?][] }
+export const BOSS_RUSH: RushStage[] = [
+  { boss: 'b_digger', x: 0.76, map: { type: 'hills', theme: 'meadow', w: 210, h: 110, water: 10 }, help: [] },
+  { boss: 'b_scorp', x: 0.78, map: { type: 'mesa', theme: 'canyon', w: 220, h: 110, water: 9 }, help: [['rusher', 0.94]] },
+  { boss: 'b_kraken', x: 0.65, h: 4, map: { type: 'islands', theme: 'fjord', w: 220, h: 110, water: 13 }, help: [['drone', 0.9, 60]] },
+  { boss: 'b_zepp', x: 0.75, h: 62, map: { type: 'mesa', theme: 'cinder', w: 230, h: 110, water: 10 }, help: [['pyro', 0.92]] },
+  { boss: 'b_baron', x: 0.72, map: { type: 'arena', theme: 'lunar', w: 230, h: 115, water: 8 }, help: [] },
+];

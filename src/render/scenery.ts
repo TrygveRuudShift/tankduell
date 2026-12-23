@@ -153,7 +153,10 @@ export class Scenery {
   private junk: { dispose(): void }[] = [];
   private movers: ((dt: number, t: number) => void)[] = [];
 
+  /** Map width this backdrop was built for. */
+  width: number;
   constructor(theme: Theme, W: number, seed: number, water: number, data: THREE.Texture, grid: THREE.Vector2, quality: number) {
+    this.width = W;
     const sunDir = new THREE.Vector3(-0.24, 0.085, -1).normalize();
     this.skyU = {
       uA: { value: c3(theme.sky[0]) }, uB: { value: c3(theme.sky[1]) }, uC: { value: c3(theme.sky[2]) }, uSun: { value: c3(theme.sun.color) }, uSunDir: { value: sunDir },

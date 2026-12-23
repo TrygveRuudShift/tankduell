@@ -1,7 +1,7 @@
 /** Turns menu choices into the MatchConfig the simulation runs on. */
 import { hash2 } from '../core/rng.ts';
 import { MAPS, MAP } from '../data/maps.ts';
-import { MISSION, WORLDS } from '../data/missions.ts';
+import { BOSS_RUSH, MISSION, WORLDS } from '../data/missions.ts';
 import { BASE_RULES, MODE } from '../data/modes.ts';
 import type { MapSpec, MatchConfig, ModeId, MutatorId, Rules, SlotConfig, Stamp, ThemeId } from '../sim/types.ts';
 
@@ -47,6 +47,7 @@ function golfHole(seed: number, n: number): MapSpec {
 export function resolveMap(choice: MatchChoice, round: number): MapSpec {
   const { mode, seed } = choice;
   if (mode === 'mission') return { ...MISSION[choice.mission!].map };
+  if (mode === 'horde' && choice.bossRush) return { ...BOSS_RUSH[0].map };
   if (mode === 'tutorial') return { type: 'hills', theme: 'meadow', w: 170, h: 100, water: 9 };
   if (mode === 'golf') return golfHole(seed, round);
   const chosen = MAP[choice.map];
@@ -74,6 +75,14 @@ export function makeConfig(choice: MatchChoice, round = 0, slots: SlotConfig[] =
 export const maxRounds = (mode: ModeId, r: Rules): number => (mode === 'golf' ? r.length || 3 : r.rounds * 2 - 1);
 
 export function missionWorld(id: string): { name: string; theme: ThemeId } { const w = WORLDS[MISSION[id].world]; return { name: w.name, theme: w.theme }; }
+
+/** The same battle for everyone on a given day: fixed map, seed and two mutators. */
+export function dailyChoice(day: string): Omit<MatchChoice, 'slots'> {
+  let h = 7;
+  for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const list: MutatorId[] = ['lowgrav', 'giant', 'bouncy', 'vampire', 'night', 'barrels', 'gale', 'crates', 'ice', 'meteor', 'jumpy', 'tiny'], a = list[h % list.length], b = list[(h + 1 + (Math.floor(h / 13) % (list.length - 1))) % list.length];
+  return { mode: 'horde', map: MAPS[Math.floor(h / 7) % MAPS.length].id, rules: {}, mutators: [a, b], seed: h, hard: 1 };
+}
 
 export const slot = (name: string, team: number, critter: string, extra: Partial<SlotConfig> = {}): SlotConfig =>
   ({ name, team, critter, paint: 'classic', hat: 'none', trail: 'smoke', ai: 0, ...extra });

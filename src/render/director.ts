@@ -14,6 +14,8 @@ export class Director {
   mode: 'auto' | 'self' | 'all' = 'auto';
   /** Leaves the camera to somebody else, such as a menu scene. */
   off = false;
+  /** Tank to stay on while its player makes a secret plan, or -1. */
+  focus = -1;
   private cine: Shot[] = [];
   private hit: { x: number; y: number; t: number; r: number } | null = null;
   private land: { x: number; y: number; t: number } | null = null;
@@ -73,6 +75,8 @@ export class Director {
       return;
     }
     if (this.mode === 'all') { R.look(w.t.w / 2, w.t.h * 0.42, wide, 3); return; }
+    const f = this.focus >= 0 ? w.tank(this.focus) : undefined;
+    if (f && !f.dead) { this.home(w, f); return; }
     const a = w.active();
     if (lead && s.phase !== 'ready') { this.follow(w, lead); return; }
     this.landFor = -1;
