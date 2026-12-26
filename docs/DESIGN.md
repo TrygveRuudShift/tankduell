@@ -70,6 +70,8 @@ After every turn both compare a hash of the world. If they ever differ, the gues
 
 The connection has three forms that look the same to the game: the Wi-Fi server, a direct WebRTC line, or messages through Firestore when no direct line is possible. It survives reloads, sleeping phones and switching to another browser. A bot can cover for a friend who dropped out. Rooms with four letters are on the Wi-Fi, five letters online. Different versions of the rules refuse to play together and say so.
 
+The game can also run as a Claude page (an artifact), which may not open connections. There `src/net/page.ts` keeps each side's unconfirmed messages in the small live state that everyone with the page open shares. Build it with `VITE_PAGE=<address of the page> npx vite build --base ./`; the page must declare the `room` and `camera` capabilities. Its join links end in `#join-CODE`.
+
 ### The view
 
 - **Ground:** one plane whose outline comes from the distance field in a texture, plus rims built from its contour.

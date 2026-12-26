@@ -35,7 +35,7 @@ const BOT_NAMES: Record<string, string> = Object.fromEntries(CRITTERS.map(c => [
 export const BOT_LEVELS = ['Easy', 'Normal', 'Hard', 'Ruthless'];
 const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
 /** Internet play is loaded when somebody asks for it. */
-const online = (): Promise<typeof import('../net/online.ts')> => import('../net/online.ts').catch(() => { throw new Error(navigator.onLine ? 'Online play could not be loaded. Reload the page and try again.' : 'This device is offline. Check the connection and try again.'); });
+const online = (): Promise<Pick<typeof import('../net/online.ts'), 'hostOnline' | 'joinOnline'>> => (import.meta.env.VITE_PAGE ? import('../net/page.ts') : import('../net/online.ts')).catch(() => { throw new Error(navigator.onLine ? 'Online play could not be loaded. Reload the page and try again.' : 'This device is offline. Check the connection and try again.'); });
 const COOP: ModeId[] = ['mission', 'horde', 'tutorial'];
 const TIPS = [
   'Drag further from your tank for more power.', 'Crates float down between turns. Weapons, repairs or a full special.', 'Falling hurts. Blow the ground out from under someone.',
@@ -126,7 +126,8 @@ export class App {
     this.startAttract();
     requestAnimationFrame(t => this.loop(t));
     void lanInfo(5).then(i => { this.lan = i; this.bump(); });
-    const code = new URLSearchParams(location.search).get('join'), old = this.oldRoom();
+    const tag = (): string | undefined => /^#join-([a-z0-9]{4,5})$/i.exec(location.hash)?.[1], code = new URLSearchParams(location.search).get('join') ?? tag(), old = this.oldRoom();
+    addEventListener('hashchange', () => { const c = tag(); if (c && !this.link.paired) { history.replaceState(null, '', location.pathname); this.enter(); void this.join(c); } });
     if (code) { history.replaceState(null, '', location.pathname); this.enter(); void this.join(code); }
     else if (old) { this.enter(); this.toast('You were in a room with a friend.', 'heart', { label: 'Go back in', run: () => { if (!old.host) void this.join(old.code); else { this.go('together'); void (old.via === 'lan' ? this.hostLan(old.code) : this.hostOnline(old.code)); } } }, true); }
   }

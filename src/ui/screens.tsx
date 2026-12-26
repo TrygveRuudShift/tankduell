@@ -19,10 +19,11 @@ import { PAINTS } from '../render/paints.ts';
 import type { ModeId, Rules } from '../sim/types.ts';
 import { BOT_LEVELS, today, useApp, type App } from './app.ts';
 import { Btn, Chip, Coins, Ha, Ic, Modal, Po, Pt, Stars, Top, Un, type Style } from './bits.tsx';
+import { Scan } from './scan.tsx';
 import { G } from './glyphs.tsx';
 
-/** A preview page that may not talk to the network: `VITE_ONE_DEVICE=1 npx vite build --base ./`. */
-const ONE_DEVICE = !!import.meta.env.VITE_ONE_DEVICE;
+/** Built to run as a Claude page: `VITE_PAGE=<its address> npx vite build --base ./`. */
+const PAGE = !!import.meta.env.VITE_PAGE;
 const bg = (f: string): Style => ({ backgroundImage: `url(${import.meta.env.BASE_URL}art/${f}.webp)` });
 
 // ---------------------------------------------------------------- title
@@ -80,7 +81,7 @@ export function Partner(): JSX.Element {
   const row = ({ g, name, text, run, c }: { g: string; name: string; text: string; run: () => void; c: string }): JSX.Element => <button type="button" class="choice" style={{ '--c': c } as Style} onClick={() => { audio.ui('tap'); run(); }}><G n={g} /><span><b>{name}</b><span>{text}</span></span></button>;
   return <Modal title="Who is playing?" onClose={() => app.open(null)} w="34rem">
     {row({ g: 'pad', c: '#ef6a3a', name: 'Same device', text: 'Take turns on one screen.', run: () => app.setParty('local') })}
-    {row({ g: 'globe', c: '#19a0ac', name: 'Two devices', text: ONE_DEVICE ? 'Works in the published game, not in this preview.' : 'Online with a code, or on the same Wi-Fi.', run: () => { if (ONE_DEVICE) return; const s = app.sheet; void s; app.sheet = null; app.go('together'); } })}
+    {row({ g: 'globe', c: '#19a0ac', name: 'Two devices', text: PAGE ? 'Scan a code and play on two phones.' : 'Online with a code, or on the same Wi-Fi.', run: () => { const s = app.sheet; void s; app.sheet = null; app.go('together'); } })}
     {row({ g: 'bot', c: '#7a5bd0', name: 'A bot', text: 'Practice. It will not hold a grudge.', run: () => app.setParty('bot') })}
     <div class="row wrap"><span class="lbl">Bot skill</span>{BOT_LEVELS.map((l, i) => <Chip key={l} on={app.botLevel === i + 1} onTap={() => { app.botLevel = i + 1; app.keepSetup(); }}>{l}</Chip>)}</div>
     {app.party !== 'none' && <Btn class="cream" onTap={() => (app.party === 'net' ? app.leaveParty() : app.setParty('none'))}>{app.party === 'net' ? 'Leave this party' : 'Play alone'}</Btn>}
@@ -227,21 +228,28 @@ export function Together(): JSX.Element {
   useEffect(() => { if (!app.lan) return; const t = setInterval(() => { void lanInfo().then(i => { app.lan = i ?? app.lan; app.bump(); }); }, 2000); return () => clearInterval(t); }, [!!app.lan]);
   // On the computer that runs the server, "localhost" is useless to a phone.
   const share = local && app.lan?.urls[0] && L.via === 'lan' ? url.replace(location.origin, app.lan.urls[0].replace(/:\d+$/, `:${location.port}`)) : url;
-  const sheet = !!navigator.share && app.controls.touch;
+  const sheet = !PAGE && !!navigator.share && app.controls.touch;
   const send = async (): Promise<void> => {
     if (sheet) { try { await navigator.share({ title: 'Tankduell', text: `Play Tankduell with me. Code: ${L.room?.code}`, url: share }); } catch { /* they closed the share sheet */ } return; }
     if (await copyText(share)) app.toast('Link copied', 'check'); else app.toast(`Could not copy. The link is ${share}`);
   };
+  const [cam, setCam] = useState<MediaStream | null>(null), [camErr, setCamErr] = useState('');
+  const scan = async (): Promise<void> => {
+    setCamErr('');
+    try { setCam(await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })); }
+    catch (e) { setCamErr((e as Error).name === 'NotFoundError' ? 'No camera found. Type the code instead.' : "The game may not use the camera here. Scan with your phone's own camera app, or type the code."); }
+  };
   return <div class="screen dim">
+    {cam && <Scan stream={cam} onClose={() => setCam(null)} onCode={c => { setCam(null); audio.ui('pop'); void app.join(c); }} />}
     <Top title="Two devices" onBack={() => { if (st !== 'joined' && st !== 'lost') L.close(); app.back(); }} />
     {st === 'off' || st === 'error' ? <div class="split together">
       <div class="tin col">
         <span class="ttl">Start a room</span>
         <p class="lead">You get a code. Your friend types it in, or scans it.</p>
         {app.lan && <Btn class="big green" g="wifi" onTap={() => void app.hostLan()}>On this Wi-Fi</Btn>}
-        <Btn class={app.lan ? 'teal' : 'big teal'} g="globe" onTap={() => void app.hostOnline()}>Online</Btn>
+        <Btn class={app.lan ? 'teal' : 'big teal'} g="globe" onTap={() => void app.hostOnline()}>{PAGE ? 'Get a code' : 'Online'}</Btn>
         {st === 'error' && <p class="err" role="alert">{L.error}</p>}
-        <p class="sub note">{app.lan ? 'This page comes from a computer on your network, so Wi-Fi play works without internet.' : 'On the same Wi-Fi, the two devices talk directly to each other. To play with no internet at all, run the Wi-Fi server from the project folder: npm start'}</p>
+        <p class="sub note">{app.lan ? 'This page comes from a computer on your network, so Wi-Fi play works without internet.' : PAGE ? 'Your friend needs this page too: press Share at the top and invite them by email. Both of you must be signed in to Claude.' : 'On the same Wi-Fi, the two devices talk directly to each other. To play with no internet at all, run the Wi-Fi server from the project folder: npm start'}</p>
       </div>
       <div class="tin col">
         <span class="ttl">Join a room</span>
@@ -249,12 +257,14 @@ export function Together(): JSX.Element {
           <input class="field code" maxLength={5} autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck={false} placeholder="CODE" aria-label="Room code" value={code} onInput={e => setCode((e.target as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
           <Btn class="big" g="next" disabled={code.length < 4} onTap={() => void app.join(code)}>Join</Btn>
         </form>
+        {!!navigator.mediaDevices?.getUserMedia && <Btn class="teal" g="cam" onTap={() => void scan()}>Scan a code</Btn>}
+        {camErr && <p class="err" role="alert">{camErr}</p>}
         {app.lan?.rooms.map(r => <button key={r.code} type="button" class="choice" onClick={() => void app.join(r.code)}><Po id={r.critter || 'fox'} s="3.4rem" /><span><b>{r.name}</b><span>On this Wi-Fi, tap to join</span></span></button>)}
       </div>
     </div>
       : <div class="center"><div class="tin col mid wide">
         {(st === 'opening' || st === 'joining') && <><Ic id="clock" s="5rem" class="spin" /><span class="ttl">{st === 'opening' ? 'Opening a room...' : 'Looking for that room...'}</span></>}
-        {st === 'waiting' && <><p class="lead">On the other device, open the game and enter</p><span class="code">{L.room?.code}</span><Qr text={share} /><div class="row wrap mid"><Btn class="teal" g={sheet ? 'share' : 'copy'} onTap={() => void send()}>{sheet ? 'Share the link' : 'Copy the link'}</Btn></div><p class="sub">Waiting for player 2...</p></>}
+        {st === 'waiting' && <><p class="lead">Scan this with the other phone, or enter</p><span class="code">{L.room?.code}</span><Qr text={share} /><div class="row wrap mid"><Btn class="teal" g={sheet ? 'share' : 'copy'} onTap={() => void send()}>{sheet ? 'Share the link' : 'Copy the link'}</Btn></div><p class="sub">Waiting for player 2...</p></>}
         {(st === 'joined' || st === 'lost') && <><Po id={L.them?.p.critter ?? 'fox'} mood="happy" s="7rem" /><span class="ttl">{st === 'lost' ? `Reconnecting to ${L.them?.p.name}...` : `You are playing with ${L.them?.p.name}`}</span><Btn class="red" onTap={() => app.leaveParty()}>Leave</Btn></>}
         {(st === 'opening' || st === 'joining' || st === 'waiting') && <Btn class="cream" onTap={() => L.close()}>Cancel</Btn>}
       </div></div>}
