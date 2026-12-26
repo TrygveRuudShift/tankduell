@@ -1,21 +1,72 @@
 rules_version = '2';
 
-// Ridge Duel keeps one document per room: rooms/{CODE}.
-// There is no sign-in, so anyone who has a room's link can read and write that room,
-// the same as sharing the link to play. These rules keep rooms from being listed or
-// deleted, keep the document in the shape the game expects, and stop a taken seat
-// from being claimed by someone else.
+// Tankduell uses Firestore to introduce two devices to each other: lobbies/{CODE} holds who is in a room and the
+// WebRTC offer and answer. When no direct connection is possible, the game's messages also pass through
+// lobbies/{CODE}/wire/{host|guest}. The first version of the game, still at /classic/, keeps its rooms in rooms/{CODE}.
+//
+// There is no sign-in. Whoever knows a room's code can use that room, the same as sharing the link to play. The rules
+// keep rooms from being listed, keep every document small and in the shape the game expects, and stop a room or a
+// taken seat from being grabbed by somebody else.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function validCode(code) {
+      return code.matches('[A-Z2-9]{5}');
+    }
+
+    match /lobbies/{code} {
+      allow get: if validCode(code);
+      allow create: if validCode(code) && fresh(request.resource.data);
+      allow update: if validCode(code) && (
+        // An abandoned room can be reused by anyone after twelve hours.
+        (resource.data.at < request.time - duration.value(12, 'h') && fresh(request.resource.data))
+        || (valid(request.resource.data) && sameRoom())
+      );
+      allow delete: if validCode(code);
+      allow list: if false;
+
+      function valid(d) {
+        return d.keys().hasOnly(['v', 'host', 'hostName', 'guest', 'guestName', 'at', 'exp', 'epoch', 'offer', 'answer', 'answerFor', 'relay', 'again'])
+          && d.v == 2
+          && d.host is string && d.host.size() > 0 && d.host.size() <= 40
+          && d.hostName is string && d.hostName.size() <= 40
+          && (d.guest == null || (d.guest is string && d.guest.size() <= 40))
+          && d.guestName is string && d.guestName.size() <= 40
+          && d.at is timestamp && d.exp is timestamp
+          && d.epoch is int && d.answerFor is int && d.relay is int && d.again is int
+          && d.offer is string && d.offer.size() <= 30000
+          && d.answer is string && d.answer.size() <= 30000;
+      }
+      function fresh(d) {
+        return valid(d) && d.at == request.time && d.guest == null && d.epoch == 0 && d.offer == '' && d.answer == '';
+      }
+      function sameRoom() {
+        let old = resource.data;
+        let now = request.resource.data;
+        return now.host == old.host && now.at == old.at && now.exp == old.exp
+          && (old.guest == null || now.guest == null || now.guest == old.guest);
+      }
+
+      match /wire/{side} {
+        allow get: if validCode(code);
+        allow create, update: if validCode(code) && side in ['host', 'guest'] && validWire(request.resource.data);
+        allow delete: if validCode(code);
+        allow list: if false;
+
+        function validWire(d) {
+          return d.keys().hasOnly(['e', 'n', 'm', 'a'])
+            && d.e is int && d.n is int && d.a is int
+            && d.m is list && d.m.size() <= 300;
+        }
+      }
+    }
+
+    // Ridge Duel, the first version of the game.
     match /rooms/{room} {
       allow get: if validCode(room);
       allow create: if validCode(room) && validGame(request.resource.data);
       allow update: if validCode(room) && validGame(request.resource.data) && seatKept(0) && seatKept(1);
       allow list, delete: if false;
 
-      function validCode(code) {
-        return code.matches('[A-Z2-9]{5}');
-      }
       function validGame(d) {
         return d.keys().hasOnly(['v', 'gid', 'theme', 'terrain', 'spawn', 'status', 'players', 'turn',
                                  'wind', 'seq', 'last', 'winner', 'wins', 'round', 'goal', 'shop'])
@@ -32,6 +83,7 @@ service cloud.firestore {
           || request.resource.data.players[i].uid == resource.data.players[i].uid;
       }
     }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,0 +1,33 @@
+/* Text that lives in the world. Positions come from transforms, so nothing here triggers layout per frame. */
+.labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; font: 800 15px/1 'Lilita One', 'Nunito Variable', system-ui, sans-serif; color: #fff; user-select: none; contain: strict; }
+.labels > * { position: absolute; left: 0; top: 0; will-change: transform; }
+.num-in, .word-in, .note-in, .bubble-in { position: absolute; left: 0; bottom: 0; white-space: nowrap; transform: translateX(-50%); }
+.num-in, .word-in, .note-in { -webkit-text-stroke: .22em #1d1830; paint-order: stroke fill; letter-spacing: .01em; }
+.num-in { animation: num-pop .32s cubic-bezier(.2, 1.9, .4, 1) both; }
+.num-std .num-in { color: #fff; } .num-big .num-in { color: #ffd23e; } .num-crit .num-in { color: #ff5a4a; } .num-heal .num-in { color: #7dffb0; } .num-shield .num-in { color: #8fe0ff; } .num-poison .num-in { color: #b8f56a; } .num-fire .num-in { color: #ff9a3a; }
+@keyframes num-pop { from { transform: translateX(-50%) scale(.2); } to { transform: translateX(-50%) scale(1); } }
+.word-in { transform: translateX(-50%) rotate(var(--r)); animation: word-pop .42s cubic-bezier(.2, 2.1, .35, 1) both; }
+@keyframes word-pop { from { transform: translateX(-50%) rotate(calc(var(--r) * -2)) scale(.1); } to { transform: translateX(-50%) rotate(var(--r)) scale(1); } }
+.note-in { font-size: 1.15em; animation: num-pop .3s cubic-bezier(.2, 1.7, .4, 1) both; }
+.bubble-in { background: #fffaf0; color: #2a2338; border-radius: 1em; padding: .55em .85em .5em; font-size: 1.12em; box-shadow: 0 .18em 0 #0003, 0 0 0 .14em #2a2338; animation: bubble-in .26s cubic-bezier(.2, 1.8, .4, 1) both; transform-origin: 50% 130%; }
+.bubble-in::after { content: ''; position: absolute; left: 50%; bottom: -.5em; width: .8em; height: .8em; margin-left: -.4em; background: #fffaf0; border: solid #2a2338; border-width: 0 .14em .14em 0; transform: rotate(45deg); border-radius: 0 0 .2em 0; }
+@keyframes bubble-in { from { transform: translateX(-50%) scale(.2); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+
+.tag { width: 0; transition: opacity .25s; text-align: center; }
+.tag.gone { opacity: 0; }
+.tag > * { position: absolute; left: 0; transform: translateX(-50%); }
+.tag-name { bottom: 1.02em; font-size: .92em; white-space: nowrap; color: #fff; -webkit-text-stroke: .24em #1d1830; paint-order: stroke fill; }
+.tag-bar { bottom: 0; width: 5.2em; height: .72em; background: #1d1830; border-radius: .4em; overflow: hidden; box-shadow: 0 0 0 .13em #1d1830; }
+.tag-fill, .tag-lag, .tag-shield { position: absolute; inset: 0; transform-origin: 0 50%; border-radius: .3em; }
+.tag-lag { background: #fff; } .tag-fill { background: linear-gradient(#fff6, #fff0 45%), var(--team); } .tag-shield { background: #7fd8ffcc; height: 42%; }
+.tag.low .tag-fill { background: linear-gradient(#fff6, #fff0 45%), #f0433a; animation: low .5s infinite alternate; }
+@keyframes low { to { filter: brightness(1.5); } }
+.tag-hp { bottom: -.02em; white-space: nowrap; font-size: .72em; line-height: 1; -webkit-text-stroke: .22em #1d1830; paint-order: stroke fill; }
+.tag-arrow { bottom: 2.55em; width: 1.5em; height: 1.2em; background: #ffd23e; clip-path: polygon(0 0, 100% 0, 50% 100%); opacity: 0; }
+.tag.on .tag-arrow { opacity: 1; animation: bob .5s infinite alternate ease-in-out; }
+@keyframes bob { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -.5em); } }
+.tag-foe .tag-name { display: none; } .tag-foe .tag-bar { width: 3.6em; height: .5em; } .tag-foe .tag-hp { display: none; }
+.tag-boss .tag-bar { display: none; }
+.tag-st { left: 3.1em !important; bottom: -.1em; width: .9em; height: .9em; border-radius: 50%; display: none; box-shadow: 0 0 0 .14em #1d1830; }
+.tag-st.psn { display: block; background: #a8e84a; } .tag-st.frz { display: block; background: #bfeaff; } .tag-st.brn { display: block; background: #ff8a2a; }
+@media (prefers-reduced-motion: reduce) { .labels * { animation-duration: .01s !important; } }

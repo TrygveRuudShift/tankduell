@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Tankduell</title>
+<meta name="description" content="Turn-based tank battles for two. Blow up the scenery together, or each other. Free, in the browser, on phone and computer.">
+<meta name="theme-color" content="#2b2650">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tankduell">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tankduell">
+<meta property="og:description" content="Critters. Cannons. Craters. Turn-based tank battles for two.">
+<meta property="og:url" content="https://tankduell.web.app/">
+<meta property="og:image" content="https://tankduell.web.app/art/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="/art/icon-64.png">
+<link rel="apple-touch-icon" href="/art/icon-180.png">
+<style>
+#splash{position:fixed;inset:0;z-index:99;display:grid;place-content:center;justify-items:center;gap:22px;background:#2b2650;color:#fff1d2;font:700 17px/1.4 system-ui,sans-serif;text-align:center;transition:opacity .35s;padding:24px}
+#splash img{width:112px;height:112px;border-radius:26px;animation:sp .7s infinite alternate ease-in-out}
+#splash.off{opacity:0;pointer-events:none}
+#splash a{color:#ffc52e}
+@keyframes sp{from{transform:translateY(5px) rotate(-3deg)}to{transform:translateY(-7px) rotate(3deg)}}
+@media (prefers-reduced-motion:reduce){#splash img{animation:none}}
+</style>
+</head>
+<body>
+<div id="world"><canvas id="c" aria-label="Battlefield"></canvas></div>
+<div id="labels" aria-hidden="true"></div>
+<div id="ui"></div>
+<div id="splash"><img src="/art/icon-192.png" alt=""><span>Loading Tankduell...</span></div>
+<noscript><p style="position:fixed;inset:0;z-index:100;display:grid;place-content:center;background:#2b2650;color:#fff;font:18px system-ui">Tankduell needs JavaScript.</p></noscript>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
